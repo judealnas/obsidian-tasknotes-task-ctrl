@@ -37,8 +37,9 @@ async function setup(active: ActiveTimeEntry[]) {
 	pauses.load([]);
 	const store = new TimerStore({ gateway: bridge, log, schedule: timerSchedule, pauses });
 	const notify = vi.fn<(message: string) => void>();
+	const notifyCountdownElapsed = vi.fn<(title: string) => void>();
 	let seq = 0;
-	const controller = new TimerController({ gateway: bridge, store, queue: new WriteQueue(), notify, newCorrelationId: () => `corr-${++seq}`, log, pauses });
+	const controller = new TimerController({ gateway: bridge, store, queue: new WriteQueue(), notify, notifyCountdownElapsed, newCorrelationId: () => `corr-${++seq}`, log, pauses });
 	bridge.probe();
 	await store.refreshNow();
 	const timers = (): OpenTimer[] => {
@@ -59,7 +60,7 @@ async function setup(active: ActiveTimeEntry[]) {
 		return controller.resume({ taskPath, title });
 	};
 	const paneState = () => derivePaneState(bridge.getState(), store.getSnapshot());
-	return { tn, bridge, pauses, store, controller, notify, log, timers, card, pauseCard, resumeCard, paneState };
+	return { tn, bridge, pauses, store, controller, notify, notifyCountdownElapsed, log, timers, card, pauseCard, resumeCard, paneState };
 }
 
 beforeEach(() => {
@@ -68,6 +69,38 @@ beforeEach(() => {
 });
 afterEach(() => {
 	vi.useRealTimers();
+});
+
+test("a countdown resumes with its remaining time and expires without stopping another timer", async () => {
+	const ctx = await setup([email()]);
+	ctx.tn.setTasks([email().task, { ...report().task, timeEntries: [] }]);
+	const target = { taskPath: REPORT_PATH, title: "Write quarterly report", countdownMs: 2 * MINUTE };
+	expect(await ctx.controller.start(target)).toBe("started");
+	const began = Date.now();
+	vi.setSystemTime(began + MINUTE);
+	expect(await ctx.pauseCard(REPORT_PATH)).toBe("paused");
+	expect(ctx.card(REPORT_PATH)).toMatchObject({ countdownMs: 2 * MINUTE, accumulatedMs: MINUTE });
+	vi.setSystemTime(began + 5 * MINUTE);
+	await ctx.controller.expireCountdowns(Date.now());
+	expect(ctx.tn.stopCalls).toHaveLength(1);
+	expect(ctx.notifyCountdownElapsed).not.toHaveBeenCalled();
+	expect(await ctx.resumeCard(REPORT_PATH)).toBe("resumed");
+	vi.setSystemTime(began + 6 * MINUTE);
+	await Promise.all([ctx.controller.expireCountdowns(Date.now()), ctx.controller.expireCountdowns(Date.now())]);
+	expect(ctx.tn.stopCalls.map(call => call.path)).toEqual([REPORT_PATH, REPORT_PATH]);
+	expect(ctx.timers().map(timer => timer.taskPath)).toEqual([EMAIL_PATH]);
+	expect(ctx.controller.countdownDraft(REPORT_PATH)).toMatchObject({ enabled: true, expired: true });
+	expect(ctx.notifyCountdownElapsed).toHaveBeenCalledExactlyOnceWith(target.title);
+});
+
+test("stopping a paused countdown prepares its remaining duration for a new start", async () => {
+	const ctx = await setup([]);
+	const target = { taskPath: REPORT_PATH, title: "Write quarterly report", countdownMs: 45 * MINUTE };
+	expect(await ctx.controller.start(target)).toBe("started");
+	vi.setSystemTime(Date.now() + 408_000);
+	expect(await ctx.pauseCard(REPORT_PATH)).toBe("paused");
+	expect(await ctx.controller.stopPaused(target)).toBe("cleared");
+	expect(ctx.controller.countdownDraft(REPORT_PATH)).toMatchObject({ enabled: true, text: "38:12" });
 });
 
 describe("Pause (CTRL-02)", () => {

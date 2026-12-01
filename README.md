@@ -164,7 +164,13 @@ The instance listens for DevTools connections on port 9333. That port is localho
 
 ### Releasing
 
-1. `npm version patch` (or `minor` / `major`) bumps `package.json`, `package-lock.json`, `manifest.json` and `versions.json`, commits, and tags the version without a `v` prefix.
-2. `git push --follow-tags` pushes the commit and tag. The release workflow runs `npm run check`, confirms the tag matches `manifest.json`, and publishes a GitHub release with `main.js`, `manifest.json`, `styles.css` and `THIRD_PARTY_NOTICES.md`.
+Beta releases come from a version branch named `x.y.z`; stable releases come from `master`.
 
-For a beta, use the same prerelease version in `package.json`, `package-lock.json`, `manifest.json`, and the matching tag without a `v` prefix (for example, `0.4.0-beta.1`). Tags containing a hyphen are published as GitHub prereleases and do not replace GitHub's Latest release. Release notes come from `docs/releases/<tag>.md` when present. BRAT's latest tracking may still select prereleases. Beta publication does not close outstanding stable-release acceptance checks.
+1. Merge feature and fix branches into the target version branch, for example `0.6.0`.
+2. On that branch, run `npm version 0.6.0-beta.4 --no-git-tag-version` (using the intended version), add release notes at `docs/releases/<tag>.md`, and run `npm run check`. Commit the version files, notes, and rebuilt `main.js`.
+3. Tag that version-branch commit without a `v` prefix, then push the branch and tag together: `git push --atomic origin 0.6.0 refs/tags/0.6.0-beta.4`.
+4. For stable publication, prepare the stable version (for example `npm version 0.6.0 --no-git-tag-version`), notes, and checked build on the version branch. Commit them, merge the version branch into `master`, and run `npm run check` on the resulting commit. Tag that `master` commit `0.6.0` and push `master` and the tag together.
+
+The workflow accepts only `x.y.z-beta.N` (N starts at 1) and `x.y.z`. Before building, it checks that the tag matches `manifest.json` and that its commit is on the required remote branch's main line, following the first parent of each merge commit. Normal and fast-forward merges work. For a normal merge, tag the resulting merge commit, not a commit from the merged feature branch. Existing earlier commits on the required branch remain eligible if the branch advances before the workflow runs. A missing or incorrect branch blocks publication.
+
+The workflow then runs `npm run check` and publishes `main.js`, `manifest.json`, `styles.css`, and `THIRD_PARTY_NOTICES.md`. Betas are GitHub prereleases and do not replace GitHub's Latest release. Release notes come from `docs/releases/<tag>.md` when present. BRAT's latest tracking may still select prereleases. Beta publication does not close outstanding stable-release acceptance checks. These workflow checks govern publication; they do not prevent someone from pushing an invalid tag, which must be corrected separately.

@@ -6,6 +6,7 @@
  */
 import {
 	ItemView,
+	setIcon,
 	setTooltip,
 	type WorkspaceLeaf,
 	type ViewStateResult,
@@ -49,6 +50,7 @@ export interface TimerPaneServices {
 	store: TimerStore;
 	cardOrder: CardOrderStore;
 	controller: Pick<TimerController, "stop" | "start" | "stopAll" | "complete" | "pause" | "resume" | "stopPaused" | "pauseAll" | "resumeAll" | "completionAvailable" | "isBusy" | "subscribeBusy">;
+	countdown?: Pick<TimerController, "countdownDraft" | "setCountdownDraft">;
 	staging?: StagingStore;
 	stagingController?: StagingController;
 	stagedOrder?: StagedOrderStore;
@@ -153,7 +155,15 @@ export class TimerPaneView extends ItemView {
 		const reorderStatus = root.createDiv({ cls: ["tntp-visually-hidden", "tntp-reorder-status"], attr: { role: "status", "aria-live": "polite", "aria-atomic": "true" } });
 		const announceMove = (card: TaskCard, position: number, count: number) => reorderStatus.setText(`${card.currentModel.title}, position ${position} of ${count}`);
 		const row = root.createDiv({ cls: "tntp-tab-row" });
-		const strip = row.createDiv({ cls: "tntp-tabs", attr: { role: "tablist", "aria-label": "Task views" } });
+		const navigation = row.createDiv({ cls: "tntp-navigation" });
+		const strip = navigation.createDiv({ cls: "tntp-tabs", attr: { role: "tablist", "aria-label": "Task views" } });
+		const refresh = navigation.createEl("button", { cls: "tntp-refresh", attr: { "aria-label": "Refresh task titles" } });
+		setIcon(refresh, "refresh-cw");
+		setTooltip(refresh, "Refresh task titles");
+		this.registerDomEvent(refresh, "click", () => {
+			for (const card of this.cards?.values() ?? []) card.refreshTitles();
+			for (const card of this.stagedCards?.values() ?? []) card.refreshTitles();
+		});
 		const stagedButton = strip.createEl("button", { text: "Staged", cls: "tntp-tabs__tab" });
 		const timersButton = strip.createEl("button", { text: "Timers", cls: "tntp-tabs__tab" });
 		const stagedCount = stagedButton.createSpan({ cls: "tntp-tabs__count", text: " 0" });
@@ -167,6 +177,7 @@ export class TimerPaneView extends ItemView {
 			create: (parent, timer) => new TaskCard(parent, timer, {
 				app: this.app, gateway, relationships,
 				controller: this.services.controller, completion: this.services.completion, isBusy: () => this.isBusy(),
+				countdown: this.services.countdown, onCountdownChange: () => this.render(),
 				unstage: this.services.stagingController ? target => this.services.stagingController!.unstage(target) : undefined,
 				onRelationships: snapshot => {
 					this.stagedRelationships.set(timer.taskPath, snapshot);
@@ -212,7 +223,7 @@ export class TimerPaneView extends ItemView {
 		const cards = timersPanel.createDiv({ cls: "tntp-cards" });
 		this.cards = new CardList(cards, {
 			key: timerCardKey,
-			create: (parent, timer) => new TaskCard(parent, timer, { app: this.app, gateway, relationships, controller: this.services.controller, completion: this.services.completion, isBusy: () => this.isBusy(), removeIdle: path => this.services.idleCards!.remove(path), startIdle: (path, title) => this.services.idleCards!.start(path, title) }),
+			create: (parent, timer) => new TaskCard(parent, timer, { app: this.app, gateway, relationships, controller: this.services.controller, completion: this.services.completion, isBusy: () => this.isBusy(), countdown: this.services.countdown, onCountdownChange: () => this.render(), removeIdle: path => this.services.idleCards!.remove(path), startIdle: (path, title, countdownMs) => this.services.idleCards!.start(path, title, countdownMs) }),
 			update: (card, timer) => card.update(timer, this.completionReady),
 			dispose: card => card.dispose(),
 			commitOrder: order => this.services.cardOrder.reorder(order),

@@ -43,6 +43,11 @@ export class TaskTitle extends Component {
  }
  get title(): HTMLElement { return this.elements.title; }
  get titleLabel(): HTMLElement { return this.elements.titleLabel; }
+ refresh(): void {
+  if (this.disposed || !this.paneOwnsTitle(this.elements)) return;
+  this.elements.titleKey = null;
+  this.updateTitle(this.elements);
+ }
  update(timer: TaskTitleModel): void { if (this.disposed) return; this.elements.timer = timer; this.elements.titleLabel.setText('Open ' + timer.title); this.updateTitle(this.elements); }
  dispose(): void { if (this.disposed) return; this.disposed = true; this.elements.titleSeq++; for (const owner of [...this.titleOwners]) this.releaseTitle(owner); this.elements.title.detach(); this.elements.titleLabel.detach(); this.unload(); }
  private releaseTitle(component: Component): void { if (this.titleOwners.delete(component)) this.removeChild(component); }
