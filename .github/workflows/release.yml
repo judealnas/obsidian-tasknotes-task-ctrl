@@ -13,25 +13,27 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
 
+      - name: Check release branch and version
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+          PRIMARY_BRANCH: master
+        run: |
+          git fetch origin '+refs/heads/*:refs/remotes/origin/*'
+          node scripts/check-release.mjs "$RELEASE_TAG" "$PRIMARY_BRANCH"
+
       - name: Install dependencies
         run: npm ci
 
       - name: Build, lint and test
         run: npm run check
-
-      - name: Check tag matches manifest version
-        run: |
-          MANIFEST_VERSION=$(node -p "require('./manifest.json').version")
-          if [ "$GITHUB_REF_NAME" != "$MANIFEST_VERSION" ]; then
-            echo "Tag $GITHUB_REF_NAME does not match manifest.json version $MANIFEST_VERSION" >&2
-            exit 1
-          fi
 
       - name: Create release
         env:
