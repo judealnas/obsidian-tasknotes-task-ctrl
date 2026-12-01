@@ -15,7 +15,9 @@ interface CardRelationshipOptions {
 /** Task links and their render owners within the card's native disclosure. */
 export class CardRelationshipView {
  private readonly root: HTMLElement;
- private readonly parents: HTMLElement;
+ private readonly parents: HTMLDetailsElement;
+ private readonly parentSummary: HTMLElement;
+ private readonly parentList: HTMLElement;
  private readonly details: HTMLDetailsElement;
  private readonly summary: HTMLElement;
  private readonly list: HTMLElement;
@@ -28,7 +30,9 @@ export class CardRelationshipView {
 
  constructor(parent: HTMLElement, private readonly options: CardRelationshipOptions) {
   this.root = parent.createDiv({ cls: "tntp-relationships tntp-relationships--empty" });
-  this.parents = this.root.createDiv({ cls: "tntp-relationships__parents" });
+  this.parents = this.root.createEl("details", { cls: "tntp-relationships__parents" });
+  this.parentSummary = this.parents.createEl("summary");
+  this.parentList = this.parents.createEl("ul", { cls: "tntp-relationships__list" });
   this.details = this.root.createEl("details", { cls: "tntp-relationships__subtasks" });
   this.summary = this.details.createEl("summary");
   this.list = this.details.createEl("ul", { cls: "tntp-relationships__list" });
@@ -39,6 +43,7 @@ export class CardRelationshipView {
   const generation = ++this.generation;
   this.unsubscribe?.();
   this.path = path;
+  this.parents.removeAttribute("open");
   this.details.removeAttribute("open");
   this.signature = "";
   this.render(null);
@@ -74,13 +79,11 @@ export class CardRelationshipView {
   const parents = snapshot?.parents ?? [];
   const subtasks = snapshot?.subtasks ?? [];
   this.root.toggleClass("tntp-relationships--empty", !parents.length && !subtasks.length);
-  this.parents.empty();
-  if (parents.length) {
-   this.parents.createSpan({ text: parents.length === 1 ? "Parent: " : "Parents: " });
-   parents.forEach((task, index) => {
-    if (index) this.parents.createSpan({ text: ", " });
-    this.link(this.parents, task);
-   });
+  this.parents.toggleClass("tntp-relationships--empty", !parents.length);
+  this.parentSummary.setText(`Parents · ${parents.length}`);
+  this.parentList.empty();
+  for (const task of parents) {
+   this.link(this.parentList.createEl("li"), task);
   }
   this.details.toggleClass("tntp-relationships--empty", !subtasks.length);
   const completed = new Set(snapshot?.completedStatuses);

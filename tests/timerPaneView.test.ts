@@ -163,8 +163,8 @@ test("staged subtask cards nest separately from their native relationship links"
  expect(siblingCard!.querySelector(".tntp-tree-guide--end")).toBeTruthy();
  const practiceRender = viewHost.renders.find(entry => entry.markdown === "[[Practice]]")!;
  practiceRender.resolve("chip"); await flush();
- expect(childCard!.querySelector(".tntp-relationships__list")!.querySelectorAll("li")).toHaveLength(2);
- expect(childCard!.querySelector(".tntp-relationships__list")!.textContent).toContain("Simulated chip");
+ expect(childCard!.querySelector(".tntp-relationships__subtasks")!.querySelector(".tntp-relationships__list")!.querySelectorAll("li")).toHaveLength(2);
+ expect(childCard!.querySelector(".tntp-relationships__subtasks")!.querySelector(".tntp-relationships__list")!.textContent).toContain("Simulated chip");
 
  const parentToggle = parentCard!.querySelector(".tntp-group-toggle")!;
  const childToggle = childCard!.querySelector(".tntp-group-toggle")!;
@@ -172,7 +172,7 @@ test("staged subtask cards nest separately from their native relationship links"
  expect(grandchildCard!.hidden).toBe(true);
  event(parentToggle, "click");
  expect(childCard!.hidden).toBe(true);
- expect(parentCard!.querySelector(".tntp-relationships__list")!.textContent).toContain("Exercises");
+ expect(parentCard!.querySelector(".tntp-relationships__subtasks")!.querySelector(".tntp-relationships__list")!.textContent).toContain("Exercises");
  event(parentToggle, "click");
  expect(childCard!.hidden).toBe(false);
  expect(grandchildCard!.hidden).toBe(true);

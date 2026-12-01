@@ -188,7 +188,11 @@ test("relationship disclosure keeps plain links, completion counts and expansion
  subscriptions[0]!.show(snapshot);
  const parents = s.el.querySelector(".tntp-relationships__parents")!;
  expect(parents.querySelector(".tntp-relationships__link")!.textContent).toBe("Research paper");
- const details = s.el.querySelector("details")!;
+ expect(parents.tagName).toBe("details");
+ expect(parents.getAttribute("open")).toBeNull();
+ expect(parents.querySelector("summary")!.textContent).toBe("Parents · 1");
+ parents.setAttribute("open", "");
+ const details = s.el.querySelector(".tntp-relationships__subtasks")!;
  expect(details.getAttribute("open")).toBeNull();
  expect(details.querySelector("summary")!.textContent).toBe("Subtasks · 1 of 2 complete");
  const relatedRenders = viewHost.renders.slice(1);
@@ -213,12 +217,14 @@ test("relationship disclosure keeps plain links, completion counts and expansion
  s.card.update(model, true);
  expect(subscriptions).toHaveLength(1);
  subscriptions[0]!.show({ ...snapshot, subtasks: snapshot.subtasks.slice(0, 1) });
- expect(s.el.querySelector("details")).toBe(details);
+ expect(s.el.querySelector(".tntp-relationships__subtasks")).toBe(details);
+ expect(parents.getAttribute("open")).toBe("");
  expect(details.getAttribute("open")).toBe("");
  expect(details.querySelector("summary")!.textContent).toBe("Subtasks · 1 of 1 complete");
  subscriptions[0]!.show({ ...snapshot, completedStatuses: null });
  expect(details.querySelector("summary")!.textContent).toBe("Subtasks · 2");
  s.card.update({ ...model, taskPath: "Changed.md" }, true);
+ expect(parents.getAttribute("open")).toBeNull();
  expect(subscriptions[0]!.off).toHaveBeenCalledTimes(1);
  expect(details.getAttribute("open")).toBeNull();
  subscriptions[0]!.show(snapshot);
