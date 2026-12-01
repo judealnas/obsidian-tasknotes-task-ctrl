@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { App, Plugin } from "obsidian";
 import * as settings from "../src/settings";
 import { createFakeGateway } from "./fakes/fakeGateway";
@@ -7,6 +7,7 @@ import { TimerPaneSettingTab } from "../src/ui/TimerPaneSettingTab";
 
 vi.mock("obsidian", () => import("./fakes/fakeObsidian"));
 beforeEach(resetHost);
+afterEach(() => vi.unstubAllGlobals());
 const flush = async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); };
 const catalog = [
 	{ value: "open", label: "Open", isCompleted: false },
@@ -21,6 +22,27 @@ function setup(preference: string | null = null) {
 	const tab = new TimerPaneSettingTab({} as App, {} as Plugin, { gateway, configureStaged: vi.fn(), getSettings: () => current, saveSettings, ready: () => Promise.resolve() });
 	return { gateway, saveSettings, tab, current: () => current };
 }
+
+test.each(["granted", "denied"] as const)("enabling countdown desktop notifications when permission is %s", async permission => {
+	const requestPermission = vi.fn(() => Promise.resolve(permission));
+	vi.stubGlobal("Notification", { permission: "default", requestPermission });
+	const ctx = setup("done-a");
+	ctx.tab.display(); await flush();
+	const notificationSetting = () => host.settings.find(setting => setting.name === "Countdown notification")!;
+	expect(notificationSetting().dropdown.value).toBe("in-app");
+	notificationSetting().dropdown.change("both"); await flush();
+	await flush();
+	expect(requestPermission).toHaveBeenCalledOnce();
+	if (permission === "granted") {
+		expect(settings.loadSettings(ctx.current())).toEqual({ completionStatus: "done-a", countdownNotification: "both" });
+		notificationSetting().dropdown.change("in-app"); await flush();
+		expect(settings.loadSettings(ctx.current())).toEqual({ completionStatus: "done-a", countdownNotification: "in-app" });
+	} else {
+		expect(ctx.saveSettings).not.toHaveBeenCalled();
+		expect(notificationSetting().dropdown.value).toBe("in-app");
+		expect(host.notices).toContain("Allow notifications for Obsidian to enable countdown desktop notifications.");
+	}
+});
 
 describe("completion settings", () => {
 	test("saves and reloads a custom countdown duration alongside the completion choice", async () => {

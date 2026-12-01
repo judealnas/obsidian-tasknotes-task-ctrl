@@ -49,6 +49,10 @@ export class CardRelationshipView {
   });
  }
 
+ refreshTitles(): void {
+  for (const link of this.links) link.refresh();
+ }
+
  dispose(): void {
   if (this.disposed) return;
   this.disposed = true;

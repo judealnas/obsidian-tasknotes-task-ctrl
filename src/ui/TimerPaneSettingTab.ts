@@ -1,6 +1,7 @@
+import { showCountdownNotification } from "./countdownNotification";
 import { fieldStatus } from "../model/stagedField";
-import { Notice, PluginSettingTab, Setting, type App, type Plugin } from "obsidian";
-import { resolveCompletionStatus, type TimerPaneSettings } from "../settings";
+import { Notice, Platform, PluginSettingTab, Setting, type App, type Plugin } from "obsidian";
+import { countdownDelivery, resolveCompletionStatus, type CountdownNotification, type TimerPaneSettings } from "../settings";
 import type { TaskNotesGateway } from "../tasknotes/TaskNotesBridge";
 import type { TaskStatus } from "../tasknotes/runtime-api.types";
 import { DEFAULT_COUNTDOWN_MS, formatCountdown, parseCountdown } from "../model/countdown";
@@ -87,6 +88,34 @@ export class TimerPaneSettingTab extends PluginSettingTab {
 				}
 				return this.savePatch(button, generation, { defaultCountdownMs: ms }, "Couldn't save the default countdown duration. Try again.");
 			}));
+        new Setting(this.containerEl)
+            .setName("Countdown notification")
+            .setDesc("Choose where countdown completion alerts appear.")
+            .addDropdown(dropdown => {
+                dropdown.addOption("off", "Off").addOption("in-app", "In-app");
+                if (Platform.isDesktopApp && typeof Notification !== "undefined") dropdown.addOption("desktop", "Desktop").addOption("both", "Both");
+                dropdown.setValue(countdownDelivery(this.deps.getSettings())).onChange(value => {
+                    if (generation !== this.generation) return;
+                    void this.savePatch(dropdown, generation, { countdownNotification: value as CountdownNotification }, "Couldn't save notification settings.");
+                });
+            });
+        new Setting(this.containerEl).setName("Play sound").setDesc("Play a tone when a countdown notification appears.")
+            .addToggle(toggle => toggle.setValue(this.deps.getSettings().countdownSound === true).onChange(value => {
+                if (generation !== this.generation) return;
+                return this.savePatch(toggle, generation, { countdownSound: value }, "Couldn't save sound settings.");
+            }));
+        if (this.deps.getSettings().countdownSound) {
+            new Setting(this.containerEl).setName("Sound volume")
+                .addSlider(slider => slider.setLimits(0, 100, 1).setValue(this.deps.getSettings().countdownVolume ?? 50).setDynamicTooltip().onChange(value => {
+                    if (generation !== this.generation) return;
+                    void this.savePatch(slider, generation, { countdownVolume: value }, "Couldn't save sound volume.");
+                }));
+        }
+        new Setting(this.containerEl).setName("Test notification").setDesc("Preview the selected notification and sound. Off produces no alert.")
+            .addButton(button => button.setButtonText("Test").onClick(async () => {
+                try { await showCountdownNotification(this.deps.getSettings(), "Test countdown"); }
+                catch { new Notice("Couldn't play the countdown notification."); }
+            }));
 	}
 
 	/** Saves one changed setting over the current ones, so no other setting is lost (D-07). */
@@ -94,7 +123,16 @@ export class TimerPaneSettingTab extends PluginSettingTab {
 		if (this.saving) return;
 		this.saving = true;
 		control.setDisabled(true);
-		try { await this.deps.saveSettings({ ...this.deps.getSettings(), ...patch }); }
+		try {
+			if ((patch.countdownNotification === "desktop" || patch.countdownNotification === "both") && typeof Notification !== "undefined" && Notification.permission !== "granted") {
+				const permission = Notification.permission === "default" ? await Notification.requestPermission() : Notification.permission;
+				if (permission !== "granted") {
+					new Notice("Allow notifications for Obsidian to enable countdown desktop notifications.");
+					return;
+				}
+			}
+			await this.deps.saveSettings({ ...this.deps.getSettings(), ...patch });
+		}
 		catch {
 			try { new Notice(failureMessage); }
 			catch { console.error("[tasknotes-timer-pane] Showing the settings Notice failed."); }

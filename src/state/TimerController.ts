@@ -63,6 +63,7 @@ export interface TimerControllerDeps {
 	store: Pick<TimerStore, "refreshNow">;
 	queue: WriteQueue;
 	notify: (message: string) => void;
+	notifyCountdownElapsed?: (title: string) => void;
 	newCorrelationId: () => string;
 	log: (message: string) => void;
 	/** The plugin's one pause store, shared with the store. Default: an empty, loaded store. */
@@ -480,7 +481,11 @@ export class TimerController {
 				if (record) this.rememberStop(record, this.closedAt(task, target.startTime), expired);
 				return "stopped";
 			});
-			if (expired && outcome === "stopped") this.notice(`Time’s up for "${target.title}".`);
+			if (expired && outcome === "stopped") {
+				if (!this.deps.notifyCountdownElapsed) this.notice(`Time’s up for "${target.title}".`);
+				try { this.deps.notifyCountdownElapsed?.(target.title); }
+				catch { log("Showing the countdown desktop notification failed."); }
+			}
 		} catch (error) {
 			const { message } = gateway.normalizeError(error);
 			if (isNoActiveSessionError(message)) {

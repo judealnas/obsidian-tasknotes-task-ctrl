@@ -45,12 +45,21 @@ class SettingsButton {
 	setDisabled(_disabled: boolean): this { return this; }
 	onClick(callback: () => void | Promise<void>): this { this.click = callback; return this; }
 }
+class SettingsToggle {
+	value = false;
+	change: (value: boolean) => void | Promise<void> = () => undefined;
+	setValue(value: boolean): this { this.value = value; return this; }
+	setDisabled(_disabled: boolean): this { return this; }
+	onChange(callback: (value: boolean) => void | Promise<void>): this { this.change = callback; return this; }
+}
 export class Setting {
 	descEl = { createDiv: (_options: unknown) => undefined };
 	button = new SettingsButton();
 	text = new Dropdown();
+	toggle = new SettingsToggle();
 	addButton(callback: (button: SettingsButton) => void): this { callback(this.button); return this; }
 	addText(callback: (text: Dropdown) => void): this { callback(this.text); return this; }
+	addToggle(callback: (toggle: SettingsToggle) => void): this { callback(this.toggle); return this; }
 	name = "";
 	description = "";
 	dropdown = new Dropdown();
@@ -63,7 +72,7 @@ export class Component {}
 export class ItemView extends Component {}
 export class SuggestModal {}
 export const Keymap = {};
-export const Platform = { isMobile: false };
+export const Platform = { isMobile: false, isDesktopApp: true };
 export const MarkdownRenderer = {};
 export function setIcon(): void {}
 export function setTooltip(): void {}

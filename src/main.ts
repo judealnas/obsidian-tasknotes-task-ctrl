@@ -1,3 +1,4 @@
+import { showCountdownNotification } from "./ui/countdownNotification";
 import { configureStagedField } from "./tasknotes/configureStagedField";
 import { Notice, Plugin, TFile } from "obsidian";
 import { PauseStore } from "./state/PauseStore";
@@ -20,7 +21,7 @@ import { IdleCardStore } from "./state/IdleCardStore";
 import { PickerCreationController } from "./state/PickerCreationController";
 
 /** The data.json keys this plugin owns; everything else is kept as found. */
-const OWNED_KEYS = new Set(["completionStatus", "defaultCountdownMs", "rolloverHour", "pauseRecordsVersion", "pauseRecords", "cardOrder", "stagedOrder", "completionRecordsVersion", "completionRecords", "idleTaskPathsVersion", "idleTaskPaths"]);
+const OWNED_KEYS = new Set(["completionStatus", "defaultCountdownMs", "countdownDesktopNotifications", "countdownNotification", "countdownSound", "countdownVolume", "rolloverHour", "pauseRecordsVersion", "pauseRecords", "cardOrder", "stagedOrder", "completionRecordsVersion", "completionRecords", "idleTaskPathsVersion", "idleTaskPaths"]);
 
 function extrasOf(data: unknown): Record<string, unknown> {
 	if (typeof data !== "object" || data === null || Array.isArray(data)) return {};
@@ -70,7 +71,9 @@ export default class TaskNotesTimerPanePlugin extends Plugin {
 				...this.idleCards?.serialize(),
     ...this.completions?.serialize(),
 				completionStatus: written.completionStatus,
+                countdownNotification: written.countdownNotification, countdownSound: written.countdownSound, countdownVolume: written.countdownVolume,
 				...(written.defaultCountdownMs === undefined ? {} : { defaultCountdownMs: written.defaultCountdownMs }),
+				...(written.countdownDesktopNotifications === undefined ? {} : { countdownDesktopNotifications: written.countdownDesktopNotifications }),
 				pauseRecordsVersion: PAUSE_RECORDS_VERSION,
 				pauseRecords: this.pauses?.serialize() ?? [],
 				// Omitted when empty, so a user who never reorders keeps an unchanged data.json.
@@ -129,6 +132,7 @@ export default class TaskNotesTimerPanePlugin extends Plugin {
 		const newCorrelationId = () => crypto.randomUUID();
 		const taskCreation = new PickerCreationController({ gateway: bridge, queue, notify, newCorrelationId });
 		const controller = new TimerController({ gateway: bridge, store, queue, notify, newCorrelationId, log, pauses,
+			notifyCountdownElapsed: title => { void showCountdownNotification(this.paneSettings, title).catch(() => log("Countdown notification failed.")); },
 			getSettings: () => this.paneSettings, settingsReady: () => this.settingsReady });
 		const idleCards = new IdleCardStore({ gateway: bridge, pauses, order: cardOrder, controller, notify, log,
 			persist: () => this.persistAll(), fileCheck: () => layoutReady ? path => this.app.vault.getFileByPath(path) !== null : null,

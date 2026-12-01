@@ -54,6 +54,21 @@
 
 .tntp-tabs {
 	display: flex;
+	flex: 1;
+	min-width: 0;
+}
+
+.tntp-navigation {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+}
+
+.tntp-refresh {
+	flex-shrink: 0;
+	width: var(--input-height);
+	height: var(--input-height);
+	padding: 0;
 }
 
 .tntp-tab-row {

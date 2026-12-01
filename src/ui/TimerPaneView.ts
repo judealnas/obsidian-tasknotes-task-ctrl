@@ -6,6 +6,7 @@
  */
 import {
 	ItemView,
+	setIcon,
 	setTooltip,
 	type WorkspaceLeaf,
 	type ViewStateResult,
@@ -154,7 +155,15 @@ export class TimerPaneView extends ItemView {
 		const reorderStatus = root.createDiv({ cls: ["tntp-visually-hidden", "tntp-reorder-status"], attr: { role: "status", "aria-live": "polite", "aria-atomic": "true" } });
 		const announceMove = (card: TaskCard, position: number, count: number) => reorderStatus.setText(`${card.currentModel.title}, position ${position} of ${count}`);
 		const row = root.createDiv({ cls: "tntp-tab-row" });
-		const strip = row.createDiv({ cls: "tntp-tabs", attr: { role: "tablist", "aria-label": "Task views" } });
+		const navigation = row.createDiv({ cls: "tntp-navigation" });
+		const strip = navigation.createDiv({ cls: "tntp-tabs", attr: { role: "tablist", "aria-label": "Task views" } });
+		const refresh = navigation.createEl("button", { cls: "tntp-refresh", attr: { "aria-label": "Refresh task titles" } });
+		setIcon(refresh, "refresh-cw");
+		setTooltip(refresh, "Refresh task titles");
+		this.registerDomEvent(refresh, "click", () => {
+			for (const card of this.cards?.values() ?? []) card.refreshTitles();
+			for (const card of this.stagedCards?.values() ?? []) card.refreshTitles();
+		});
 		const stagedButton = strip.createEl("button", { text: "Staged", cls: "tntp-tabs__tab" });
 		const timersButton = strip.createEl("button", { text: "Timers", cls: "tntp-tabs__tab" });
 		const stagedCount = stagedButton.createSpan({ cls: "tntp-tabs__count", text: " 0" });

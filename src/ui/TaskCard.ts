@@ -107,6 +107,10 @@ export class TaskCard extends Component {
  get card(): HTMLElement { return this.elements.card; }
  get handle(): HTMLButtonElement { return this.elements.handle; }
  get currentModel(): TaskCardModel { return this.elements.timer; }
+ refreshTitles(): void {
+  this.elements.titleOwner.refresh();
+  this.elements.relationships.refreshTitles();
+ }
  setGroup(followingSiblings: readonly boolean[], expanded: boolean | null, toggle: () => void): void {
   const { card, disclosure, treeGuides } = this.elements;
   if (!disclosure || !treeGuides) return;
