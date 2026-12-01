@@ -29,12 +29,41 @@ test("cards share reads, honor custom completed statuses, and remove duplicate/s
  store.dispose();
 });
 
+test("listed parents appear root first regardless of their returned order", async () => {
+ const gateway = createFakeGateway();
+ const links: Record<string, string[]> = {
+  "Task.md": ["Near.md", "Root.md", "Middle.md", "Other.md"],
+  "Near.md": ["Middle.md"], "Middle.md": ["Root.md"],
+ };
+ gateway.parents = vi.fn(async (path: string) => (links[path] ?? []).map(path => task(path)));
+ const store = new CardRelationships(gateway); const show = vi.fn<(snapshot: CardRelationshipSnapshot | null) => void>();
+ store.subscribe("Task.md", show); await settle();
+ expect(show.mock.lastCall?.[0]?.parents.map((parent: TaskInfo) => parent.path))
+  .toEqual(["Root.md", "Middle.md", "Near.md", "Other.md"]);
+ expect(gateway.parents).toHaveBeenCalledTimes(5);
+ store.dispose();
+});
+
+test("parent ordering tolerates cycles and failed reads without dropping tasks", async () => {
+ const gateway = createFakeGateway();
+ gateway.parents = async path => {
+  if (path === "Task.md") return [task("A.md"), task("B.md"), task("Unavailable.md")];
+  if (path === "Unavailable.md") throw new Error("unavailable");
+  return [task(path === "A.md" ? "B.md" : "A.md")];
+ };
+ const store = new CardRelationships(gateway); const show = vi.fn<(snapshot: CardRelationshipSnapshot | null) => void>();
+ store.subscribe("Task.md", show); await settle();
+ expect(show.mock.lastCall?.[0]?.parents.map((parent: TaskInfo) => parent.path))
+  .toEqual(["B.md", "A.md", "Unavailable.md"]);
+ store.dispose();
+});
+
 test("failed optional reads preserve the other relationship and unknown statuses remain unknown", async () => {
  const gateway = createFakeGateway();
  gateway.parents = async () => { throw new Error("unsupported"); };
  gateway.subtasks = async () => [task("Child.md")];
  gateway.statuses = async () => { throw new Error("offline"); };
- const store = new CardRelationships(gateway); const show = vi.fn();
+ const store = new CardRelationships(gateway); const show = vi.fn<(snapshot: CardRelationshipSnapshot | null) => void>();
  store.subscribe("A.md", show); await settle();
  expect(show).toHaveBeenLastCalledWith({ parents: [], subtasks: [task("Child.md")], completedStatuses: null });
  store.dispose();
@@ -55,7 +84,7 @@ test("task changes coalesce and stale async results cannot overwrite fresh relat
 
 test("disconnect clears data and reconnect refetches; disposed service ignores later events", async () => {
  const gateway = createFakeGateway(); gateway.subtasks = vi.fn(async () => [task("Child.md")]);
- const store = new CardRelationships(gateway); const show = vi.fn();
+ const store = new CardRelationships(gateway); const show = vi.fn<(snapshot: CardRelationshipSnapshot | null) => void>();
  store.subscribe("A.md", show); await settle();
  gateway.setState({ kind: "missing" }); await settle(); expect(show).toHaveBeenLastCalledWith(null);
  gateway.setState({ kind: "ready" }); await settle(); expect(gateway.subtasks).toHaveBeenCalledTimes(2);
@@ -80,7 +109,7 @@ test("at most four cards read concurrently and unsubscribed queued cards are ski
 test("unsubscribing and disposal prevent late delivery", async () => {
  const gateway = createFakeGateway(); const pending = deferred<TaskInfo[]>();
  gateway.subtasks = () => pending.promise;
- const store = new CardRelationships(gateway); const show = vi.fn();
+ const store = new CardRelationships(gateway); const show = vi.fn<(snapshot: CardRelationshipSnapshot | null) => void>();
  const off = store.subscribe("A.md", show); await settle(); off(); show.mockClear();
  pending.resolve([task("Child.md")]); await settle(); expect(show).not.toHaveBeenCalled();
  store.dispose();

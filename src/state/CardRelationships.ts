@@ -91,13 +91,40 @@ export class CardRelationships implements CardRelationshipSource {
     .then(statuses => statuses.filter(status => status.isCompleted).map(status => status.value)).catch(() => null);
    const read = (method: ((path: string) => Promise<TaskInfo[]>) | undefined) =>
     Promise.resolve().then(() => method?.call(this.gateway, path) ?? []).catch(() => [] as TaskInfo[]);
-   void Promise.all([read(this.gateway.parents?.bind(this.gateway)), read(this.gateway.subtasks?.bind(this.gateway)), this.statuses]).then(([parents, subtasks, completedStatuses]) => {
+   void Promise.all([read(this.gateway.parents?.bind(this.gateway)), read(this.gateway.subtasks?.bind(this.gateway)), this.statuses]).then(async ([parents, subtasks, completedStatuses]) => {
+    const orderedParents = await this.orderParents(this.unique(parents, path), () =>
+     !this.disposed && generation === this.generation && this.entries.get(path) === entry);
     if (this.disposed || generation !== this.generation || this.entries.get(path) !== entry) return;
-    entry.snapshot = { parents: this.unique(parents, path), subtasks: this.unique(subtasks, path), completedStatuses };
+    entry.snapshot = { parents: orderedParents, subtasks: this.unique(subtasks, path), completedStatuses };
     for (const listener of entry.listeners) listener(entry.snapshot);
    }).finally(() => { this.active--; this.pump(); });
   });
   this.pump();
+ }
+
+ /** Order only the listed parents; do not recursively expand the task graph. */
+ private async orderParents(tasks: TaskInfo[], current: () => boolean): Promise<TaskInfo[]> {
+  if (tasks.length < 2 || !this.gateway.parents) return tasks;
+  const byPath = new Map(tasks.map(task => [normalizeTimerPath(task.path), task]));
+  const ancestors = new Map<string, string[]>();
+  // Sequential reads keep the existing limit of four active card reads bounded.
+  for (const task of tasks) {
+   if (!current()) return tasks;
+   try {
+    const parents = await this.gateway.parents(task.path);
+    ancestors.set(normalizeTimerPath(task.path), parents.map(parent => normalizeTimerPath(parent.path)));
+   } catch { /* Keep the available order when a relationship cannot be read. */ }
+  }
+  const seen = new Set<string>();
+  const ordered: TaskInfo[] = [];
+  const visit = (path: string) => {
+   if (seen.has(path) || !byPath.has(path)) return;
+   seen.add(path); // Also stops malformed cycles and self-links.
+   for (const parent of ancestors.get(path) ?? []) visit(parent);
+   ordered.push(byPath.get(path)!);
+  };
+  for (const path of byPath.keys()) visit(path);
+  return ordered;
  }
 
  private unique(tasks: TaskInfo[], sourcePath: string): TaskInfo[] {
