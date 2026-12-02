@@ -248,7 +248,7 @@ export class TaskCard extends Component {
 		if (countdownService) {
 			const input = session.createEl("input", {
 				cls: "tntp-countdown-input",
-				attr: { type: "text", "aria-label": "Countdown duration (mm:ss or hh:mm:ss)", maxlength: "9", spellcheck: "false" },
+				attr: { type: "text", "aria-label": "Countdown duration (minutes, mm:ss, or hh:mm:ss)", maxlength: "9", spellcheck: "false" },
 			});
 			const mode = stats.createDiv({ cls: "tntp-timer-mode", attr: { role: "group", "aria-label": "Timer mode" } });
 			const stopwatch = mode.createEl("button", { attr: { type: "button" } });
@@ -297,7 +297,7 @@ export class TaskCard extends Component {
 				if (duration === null) {
 					countdown?.input.setAttribute("aria-invalid", "true");
 					countdown?.input.focus();
-					new Notice("Enter a positive countdown duration in mm:ss or hh:mm:ss.");
+					new Notice("Enter a positive countdown duration in minutes, mm:ss, or hh:mm:ss.");
 					return;
 				}
 				if (model.pendingCard) void this.options.startIdle?.(taskPath, title, duration);

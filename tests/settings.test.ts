@@ -45,14 +45,14 @@ test.each(["granted", "denied"] as const)("enabling countdown desktop notificati
 });
 
 describe("completion settings", () => {
-	test("saves and reloads a custom countdown duration alongside the completion choice", async () => {
+	test.each(["70", "70:00", "1:10:00"])("saves and reloads countdown duration %s alongside the completion choice", async input => {
 		const ctx = setup("done-a");
 		ctx.tab.display(); await flush();
 		const countdown = host.settings.find(setting => setting.name === "Default countdown duration")!;
 		expect(countdown.text.value).toBe("45:00");
-		countdown.text.change("1:20:00");
+		countdown.text.change(input);
 		await countdown.button.click();
-		expect(settings.loadSettings(ctx.current())).toEqual({ completionStatus: "done-a", defaultCountdownMs: 4_800_000 });
+		expect(settings.loadSettings(ctx.current())).toEqual({ completionStatus: "done-a", defaultCountdownMs: 4_200_000 });
 	});
 	test("saved data has a narrow validating loader", () => {
 		expect(settings).toHaveProperty("loadSettings", expect.any(Function));

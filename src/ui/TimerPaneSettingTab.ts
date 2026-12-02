@@ -77,13 +77,13 @@ export class TimerPaneSettingTab extends PluginSettingTab {
 		let duration = formatCountdown(this.deps.getSettings().defaultCountdownMs ?? DEFAULT_COUNTDOWN_MS);
 		new Setting(this.containerEl)
 			.setName("Default countdown duration")
-			.setDesc("Initial value when you select countdown on a task card. Enter mm:ss or hh:mm:ss.")
+			.setDesc("Initial value when you select countdown on a task card. Enter minutes (for example, 70), mm:ss (70:00), or hh:mm:ss (1:10:00).")
 			.addText(input => input.setValue(duration).onChange(value => { duration = value; }))
 			.addButton(button => button.setButtonText("Save duration").onClick(() => {
 				if (generation !== this.generation) return;
 				const ms = parseCountdown(duration);
 				if (ms === null) {
-					new Notice("Enter a positive countdown duration in mm:ss or hh:mm:ss.");
+					new Notice("Enter a positive countdown duration in minutes, mm:ss, or hh:mm:ss.");
 					return;
 				}
 				return this.savePatch(button, generation, { defaultCountdownMs: ms }, "Couldn't save the default countdown duration. Try again.");
