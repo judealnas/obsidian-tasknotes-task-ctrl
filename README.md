@@ -2,11 +2,11 @@
 
 Stage tasks and control TaskNotes’ regular timers from a dockable Obsidian pane. Keep tasks beside your notes, track elapsed time or run a countdown, and start, pause, resume, stop, or complete tasks from their cards.
 
-This README describes **0.6.0**. See the [release notes](docs/releases/0.6.0.md) for changes and recorded validation.
+This branch prepares **0.6.1**, adding flexible minute input to the [published 0.6.0 release](docs/releases/0.6.0.md). Installation instructions below use the latest published stable version, **0.6.0**.
 
-![Staged tasks in TaskNotes Task Control](docs/assets/panel.png)
+![Staged task cards with nested subtasks, an expanded parent list, and countdown controls](docs/assets/panel.png)
 
-![Running task timers with bulk controls](docs/assets/timers.png)
+![Countdown and paused stopwatch cards in the Timers pane, with bulk controls](docs/assets/timers.png)
 
 ## Requirements
 
@@ -85,7 +85,7 @@ Choose a mode on an idle card before pressing **Start**:
 | **Stopwatch** | Shows elapsed session time in `H:MM:SS`. |
 | **Countdown** | Shows remaining time and stops the tracked entry when the duration expires. |
 
-Enter a positive countdown duration as `mm:ss` or `hh:mm:ss`, such as `25:00` or `1:30:00`. Minutes and seconds must be below 60. The initial default is **45 minutes**, configurable in settings. Mode and duration cannot be changed while running or paused.
+In this branch, enter a positive countdown duration as minutes, `mm:ss`, or `hh:mm:ss`: `70`, `70:00`, and `1:10:00` all mean 1 hour 10 minutes. Seconds must be below 60; minutes must also be below 60 when an hours component is present. This works both on task cards and in the default-duration setting. Published 0.6.0 accepts `mm:ss` and `hh:mm:ss` with minutes below 60. The initial default is **45 minutes**, configurable in settings. Mode and duration cannot be changed while running or paused.
 
 **Pause** freezes the session; **Resume** continues from the remaining time. **Stop** returns a countdown to an editable duration containing the remaining time. After successful expiration, the original duration is available to run again. Unstarted duration edits are temporary; running and paused countdown records are saved.
 
