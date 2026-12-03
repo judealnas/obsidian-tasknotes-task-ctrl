@@ -55,7 +55,7 @@ Cards show staged date, calendar age, and contexts where available, for example 
 
 ### Staging tasks
 
-In **Settings → TaskNotes Task Control**, click **Configure staged field**. This registers the fixed key `staged` as a TaskNotes **Date** field with **no default value**. Setup runs only when clicked and preserves existing fields, notes, and task form layouts. If the key conflicts or setup is unavailable, configure it under **TaskNotes → Task Properties → Custom User Fields**. Incorrect or unreadable configuration disables staging with an explanation.
+In **Settings → TaskNotes Task Control**, click **Configure TaskNotes**. This registers `staged` as a TaskNotes **Date** field and `focused` as a **Boolean** field, both with **no default value**. Setup runs only when clicked and preserves existing fields, notes, and task form layouts. If the key conflicts or setup is unavailable, configure it under **TaskNotes → Task Properties → Custom User Fields**. Incorrect or unreadable configuration disables staging with an explanation.
 
 With **Staged** selected:
 
@@ -70,7 +70,7 @@ Drag a card’s grip, or use Up/Down keys on it, to reorder cards with the same 
 
 ### Focusing staged tasks
 
-Click **Configure focused field** in **Settings → TaskNotes Task Control** to register `focused` as a TaskNotes **Boolean** field with no default. Use the eye button to focus or unfocus a staged task. **All** shows the full staged list, and **Focused** shows its focused tasks. Focus is stored in TaskNotes and survives reopening the pane. The selected filter is remembered.
+Click **Configure TaskNotes** in **Settings → TaskNotes Task Control** to register `focused` as a TaskNotes **Boolean** field with no default. Use the eye button to focus or unfocus a staged task. **All** shows the full staged list, and **Focused** shows its focused tasks. Focus is stored in TaskNotes and survives reopening the pane. The selected filter is remembered.
 
 Focusing expands a card. Unfocusing makes it compact. Use **Show details** or **Hide details** to change the card’s display without changing its focus or filter membership. These controls work before focused field setup. Your display choice survives switching filters while the pane is open. A focus change or reopening the pane restores the display based on the task’s focus.
 
@@ -119,7 +119,7 @@ Several timers can run at once. New timer cards appear at the top; drag the grip
 
 | Setting | Purpose |
 | --- | --- |
-| **Configure staged field** | Register the Date field required for staging. |
+| **Configure TaskNotes** | Register the Date field for staging and Boolean field for focusing. |
 | **Completion status** | Use the first completed TaskNotes status or choose another. A removed selection falls back to the first; no completed statuses disables Complete. |
 | **Default countdown duration** | Initial duration when selecting countdown on a card. |
 | **Countdown notification** | **Off**, **In-app**, **Desktop**, or **Both**. Default: In-app. Desktop options require desktop notification support and permission. |

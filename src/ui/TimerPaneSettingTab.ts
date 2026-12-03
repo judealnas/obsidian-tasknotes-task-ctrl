@@ -11,8 +11,7 @@ export interface TimerPaneSettingDeps {
 	gateway: Pick<TaskNotesGateway, "statuses" | "userFields">;
 	getSettings: () => TimerPaneSettings;
 	saveSettings: (settings: TimerPaneSettings) => Promise<void>;
-	configureStaged: () => Promise<string>;
-	configureFocused?: () => Promise<string>;
+	configureTaskNotes: () => Promise<string>;
 	ready: () => Promise<void>;
 }
 
@@ -41,36 +40,23 @@ export class TimerPaneSettingTab extends PluginSettingTab {
 			focusConfigured = focusField.kind === "ok" && !focusField.hasDefault;
 		} catch { /* Keep setup available when the catalog cannot be read. */ }
 		if (generation !== this.generation) return;
+		const allConfigured = configured && focusConfigured;
 		const setup = new Setting(this.containerEl)
-			.setName("Staged field in TaskNotes")
-			.setDesc("Adds a custom date field with the key staged and no default to the TaskNotes settings for this vault. Only the field registration is saved. Existing notes, field definitions, and task form layouts are preserved.")
+			.setName("TaskNotes setup")
+			.setDesc("Registers two custom fields in TaskNotes: staged (date), which records when a task is staged, and focused (boolean), which marks tasks selected for focused work. Both have no default value. Existing notes, field definitions, and task form layouts are preserved.")
 			.addButton(button => {
-				if (!configured) button.setCta();
-				button.setButtonText("Configure staged field").setDisabled(configured || this.configuring).onClick(async () => {
-					if (configured || this.configuring) return;
+				if (!allConfigured) button.setCta();
+				button.setButtonText(allConfigured ? "TaskNotes configured" : "Configure TaskNotes").setDisabled(allConfigured || this.configuring).onClick(async () => {
+					if (allConfigured || this.configuring) return;
 					this.configuring = true;
 					button.setDisabled(true);
-					try { new Notice(await this.deps.configureStaged()); }
-					catch { new Notice("Couldn't finish staged field setup. Check TaskNotes settings and try again."); }
+					try { new Notice(await this.deps.configureTaskNotes()); }
+					catch { new Notice("Couldn't finish TaskNotes setup. Check TaskNotes settings and try again."); }
 					finally { this.configuring = false; if (generation === this.generation) this.display(); }
 				});
 			});
-		if (configured) {
-			setup.descEl.createDiv({ cls: "tntp-settings-success", text: "TaskNotes is appropriately configured for staging." });
-		}
-		if (this.deps.configureFocused) {
-			new Setting(this.containerEl).setName("Focused field in TaskNotes")
-				.setDesc("Adds the boolean field focused with no default. This enables manual task focusing. Only TaskNotes field registration changes; existing notes and form layouts are preserved.")
-				.addButton(button => {
-					if (!focusConfigured) button.setCta();
-					button.setButtonText(focusConfigured ? "Focused field configured" : "Configure focused field").setDisabled(focusConfigured || this.configuring).onClick(async () => {
-						if (this.configuring || focusConfigured) return;
-						this.configuring = true; button.setDisabled(true);
-						try { new Notice(await this.deps.configureFocused!()); }
-						catch { new Notice("Couldn't configure the focused field. Check TaskNotes settings and retry."); }
-						finally { this.configuring = false; if (generation === this.generation) this.display(); }
-					});
-				});
+		if (allConfigured) {
+			setup.descEl.createDiv({ cls: "tntp-settings-success", text: "TaskNotes is configured for staging and focusing." });
 		}
 		const completed = statuses.filter(status => status.isCompleted === true);
 		const preference = this.deps.getSettings().completionStatus;

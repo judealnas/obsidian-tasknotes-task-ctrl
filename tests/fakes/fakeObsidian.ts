@@ -39,17 +39,19 @@ export class Dropdown {
 	onChange(callback: (value: string) => void): this { this.change = callback; return this; }
 }
 class SettingsButton {
+	disabled = false;
 	click: () => void | Promise<void> = () => undefined;
 	setCta(): this { return this; }
 	setButtonText(_text: string): this { return this; }
-	setDisabled(_disabled: boolean): this { return this; }
+	setDisabled(disabled: boolean): this { this.disabled = disabled; return this; }
 	onClick(callback: () => void | Promise<void>): this { this.click = callback; return this; }
 }
 class SettingsToggle {
+	disabled = false;
 	value = false;
 	change: (value: boolean) => void | Promise<void> = () => undefined;
 	setValue(value: boolean): this { this.value = value; return this; }
-	setDisabled(_disabled: boolean): this { return this; }
+	setDisabled(disabled: boolean): this { this.disabled = disabled; return this; }
 	onChange(callback: (value: boolean) => void | Promise<void>): this { this.change = callback; return this; }
 }
 export class Setting {

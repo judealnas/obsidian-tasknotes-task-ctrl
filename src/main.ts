@@ -200,15 +200,13 @@ export default class TaskNotesTimerPanePlugin extends Plugin {
 		this.addSettingTab(new TimerPaneSettingTab(this.app, this, {
 			gateway: bridge,
 			getSettings: () => this.paneSettings,
-			configureStaged: async () => {
-				const message = await configureStagedField(this.app.plugins?.getPlugin(TASKNOTES_PLUGIN_ID));
-				await staging.refreshNow();
-				return message;
-			},
-			configureFocused: async () => {
-				const message = await configureFocusedField(this.app.plugins?.getPlugin(TASKNOTES_PLUGIN_ID));
-				await staging.refreshNow();
-				return message;
+			configureTaskNotes: async () => {
+				const taskNotes = this.app.plugins?.getPlugin(TASKNOTES_PLUGIN_ID);
+				try {
+					const stagedMessage = await configureStagedField(taskNotes);
+					const focusedMessage = await configureFocusedField(taskNotes);
+					return `${stagedMessage} ${focusedMessage}`;
+				} finally { await staging.refreshNow(); }
 			},
 			ready: () => this.settingsReady,
 			saveSettings: async settings => {
