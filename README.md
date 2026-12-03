@@ -2,7 +2,7 @@
 
 Stage tasks and control TaskNotes’ regular timers from a dockable Obsidian pane. Keep tasks beside your notes, track elapsed time or run a countdown, and start, pause, resume, stop, or complete tasks from their cards.
 
-This branch prepares **0.6.1**, adding flexible minute input to the [published 0.6.0 release](docs/releases/0.6.0.md). Installation instructions below use the latest published stable version, **0.6.0**.
+This branch provides **0.7.0-beta.1**, adding focused tasks and independent card detail controls, plus flexible minute input from 0.6.1-beta.1. Installation instructions below use the latest published stable version, **0.6.0**. To test this beta in BRAT, select `0.7.0-beta.1`.
 
 ![Staged task cards with nested subtasks, an expanded parent list, and countdown controls](docs/assets/panel.png)
 
