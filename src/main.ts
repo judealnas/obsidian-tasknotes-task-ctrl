@@ -1,5 +1,6 @@
 import { showCountdownNotification } from "./ui/countdownNotification";
-import { configureStagedField } from "./tasknotes/configureStagedField";
+import { configureStagedField, configureFocusedField } from "./tasknotes/configureStagedField";
+import { loadFocusedFilter } from "./model/focusing";
 import { Notice, Plugin, TFile } from "obsidian";
 import { PauseStore } from "./state/PauseStore";
 import { CardOrderStore } from "./state/CardOrderStore";
@@ -40,6 +41,7 @@ declare module "obsidian" {
 export default class TaskNotesTimerPanePlugin extends Plugin {
 	private idleCards: IdleCardStore | null = null;
 	private dataReadable = false;
+	private stagedFocusedOnly = false;
  private completions: CompletionStore | null = null;
 	private paneSettings: TimerPaneSettings = { ...DEFAULT_SETTINGS };
 	private settingsReady: Promise<void> = Promise.resolve();
@@ -68,6 +70,7 @@ export default class TaskNotesTimerPanePlugin extends Plugin {
 			const stagedOrder = this.stagedOrder?.serialize() ?? [];
 			await this.saveData({
 				...this.extras,
+				...(this.stagedFocusedOnly ? { stagedFocusedOnly: true } : {}),
 				...this.idleCards?.serialize(),
     ...this.completions?.serialize(),
 				completionStatus: written.completionStatus,
@@ -175,12 +178,19 @@ export default class TaskNotesTimerPanePlugin extends Plugin {
 		});
 
 		// Registered synchronously so Obsidian can restore a saved pane leaf (PANE-03).
-		this.registerView(VIEW_TYPE_TIMER_PANE, (leaf) => new TimerPaneView(leaf, { gateway: bridge, store, controller, countdown: controller, completion, completions, cardOrder, stagedOrder, staging, stagingController, idleCards, taskCreation }));
+		this.registerView(VIEW_TYPE_TIMER_PANE, (leaf) => new TimerPaneView(leaf, { gateway: bridge, store, controller, countdown: controller, completion, completions, cardOrder, stagedOrder, staging, stagingController, idleCards, taskCreation,
+			focusFilter: {
+				load: async () => { await this.settingsReady; return this.stagedFocusedOnly; },
+				save: async focusedOnly => { await this.settingsReady; this.stagedFocusedOnly = focusedOnly; await this.persistAll(); },
+			},
+		}));
 		this.settingsReady = this.loadData().then((data: unknown) => {
 			this.dataReadable = true;
+			this.stagedFocusedOnly = loadFocusedFilter(data);
 			this.paneSettings = loadSettings(data);
 			this.fileSettings = { ...this.paneSettings };
 			this.extras = extrasOf(data);
+			delete this.extras.stagedFocusedOnly;
    completions.load(data);
 			pauses.load(loadPauseRecords(data));
 			cardOrder.load(loadCardOrder(data));
@@ -192,6 +202,11 @@ export default class TaskNotesTimerPanePlugin extends Plugin {
 			getSettings: () => this.paneSettings,
 			configureStaged: async () => {
 				const message = await configureStagedField(this.app.plugins?.getPlugin(TASKNOTES_PLUGIN_ID));
+				await staging.refreshNow();
+				return message;
+			},
+			configureFocused: async () => {
+				const message = await configureFocusedField(this.app.plugins?.getPlugin(TASKNOTES_PLUGIN_ID));
 				await staging.refreshNow();
 				return message;
 			},

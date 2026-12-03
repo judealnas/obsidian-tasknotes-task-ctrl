@@ -28,15 +28,15 @@ export type FieldStatus =
  * that are not objects or whose key is not a string are skipped, matching is exact
  * and case-sensitive, and the first match in catalog order decides.
  */
-export function fieldStatus(userFields: unknown): FieldStatus {
+export function fieldStatus(userFields: unknown, key = STAGED_FIELD_KEY, type = "date"): FieldStatus {
 	if (!Array.isArray(userFields)) return { kind: "unknown" };
 	for (const entry of userFields as unknown[]) {
 		if (typeof entry !== "object" || entry === null) continue;
 		const field = entry as { key?: unknown; type?: unknown; defaultValue?: unknown };
-		if (typeof field.key !== "string" || field.key !== STAGED_FIELD_KEY) continue;
+		if (typeof field.key !== "string" || field.key !== key) continue;
 		// TaskNotes keeps the defaultValue key with value undefined when no default is set (04-01 pin).
 		const hasDefault = field.defaultValue !== undefined && field.defaultValue !== null && field.defaultValue !== "";
-		if (field.type === "date") return { kind: "ok", hasDefault };
+		if (field.type === type) return { kind: "ok", hasDefault };
 		return { kind: "wrong-type", type: typeof field.type === "string" ? field.type : "unknown", hasDefault };
 	}
 	return { kind: "missing" };

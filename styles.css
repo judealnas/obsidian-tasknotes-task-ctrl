@@ -70,6 +70,15 @@
 	padding: 0;
 }
 
+.tntp-focus-filter { display: flex; gap: var(--size-4-1); }
+.tntp-focus-filter[hidden] { display: none; }
+.tntp-focus-filter button { flex: 1; }
+.tntp-focus-filter button[aria-pressed="true"] {
+	background: var(--background-modifier-hover);
+	color: var(--text-accent);
+	box-shadow: inset 0 -2px var(--interactive-accent);
+}
+
 .tntp-tab-row {
 	flex-shrink: 0;
 	display: flex;
@@ -141,8 +150,8 @@
 .tntp-staged-metadata { margin-block: var(--size-4-1); overflow-wrap: anywhere; }
 .tntp-card:not(.tntp-card--staged):not(.tntp-card--pending) .tntp-unstage,
 .tntp-card--staged.tntp-card--paused .tntp-stop { display: none; }
-.tntp-card--staged .tntp-handle, .tntp-card--pending .tntp-handle { inset-inline-end: calc(var(--size-4-6) + var(--size-4-3)); }
-.tntp-card--staged .tntp-title, .tntp-card--pending .tntp-title { padding-inline-end: calc(var(--size-4-6) * 2); }
+.tntp-card--pending .tntp-handle { inset-inline-end: calc(var(--size-4-6) + var(--size-4-3)); }
+.tntp-card--pending .tntp-title { padding-inline-end: calc(var(--size-4-6) * 2); }
 .tntp-card--staged[hidden],
 .tntp-group-toggle[hidden] { display: none; }
 .tntp-panel--staged {
@@ -220,6 +229,34 @@
 	box-shadow: none;
 	border: 0;
 }
+
+.tntp-focus,
+.tntp-details-toggle {
+	position: absolute;
+	inset-block-start: var(--size-4-2);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: var(--size-4-6);
+	height: var(--size-4-6);
+	min-width: 0;
+	min-height: 0;
+	padding: 0;
+	border: 0;
+	box-shadow: none;
+	background: transparent;
+	color: var(--text-muted);
+}
+.tntp-focus { inset-inline-end: calc(var(--size-4-6) + var(--size-4-3)); }
+.tntp-card--staged .tntp-handle { inset-inline-end: calc(var(--size-4-6) * 2 + var(--size-4-4)); }
+.tntp-details-toggle { inset-inline-end: calc(var(--size-4-6) * 3 + var(--size-4-5)); }
+.tntp-card--staged .tntp-title { padding-inline-end: calc(var(--size-4-6) * 4 + var(--size-4-3)); }
+.tntp-details-toggle:hover { color: var(--text-normal); }
+.tntp-focus:focus-visible,
+.tntp-details-toggle:focus-visible { outline: 2px solid var(--background-modifier-border-focus); }
+.tntp-card--focused { border-color: var(--interactive-accent); }
+.tntp-compact-timer { display: none; color: var(--text-accent); font-size: var(--font-ui-smaller); }
+.tntp-card--compact .tntp-compact-timer:not([hidden]) { display: block; margin-block-start: var(--size-4-1); }
 
 /* D-15: the Pomodoro line shows only while ownership is unreadable and TaskNotes is ready. */
 .tntp-pane:not(.tntp-pane--pomodoro-unknown) .tntp-pomodoro-note {
@@ -517,12 +554,19 @@
 
 .tntp-actions .svg-icon { flex-shrink: 0; }
 
+@container tntp-pane (max-width: 280px) {
+	.tntp-card--staged .tntp-title {
+		padding-inline-end: 0;
+		padding-block-start: var(--size-4-6);
+	}
+	.tntp-group-toggle { margin-block-start: var(--size-4-6); }
+}
+
 @container tntp-pane (max-width: 240px) {
 	.tntp-card .tntp-title {
 		padding-inline-end: 0;
 		padding-block-start: var(--size-4-6);
 	}
-	.tntp-group-toggle { margin-block-start: var(--size-4-6); }
 }
 
 /* Muting the session clock keeps the layout steady when paused. */
@@ -608,3 +652,10 @@
  cursor: var(--cursor-link);
  text-decoration: underline;
 }
+
+/* Compact staging hides details even when timer-mode rules would show them. */
+.tntp-card.tntp-card--compact .tntp-timer-stats,
+.tntp-card.tntp-card--compact .tntp-actions,
+.tntp-card.tntp-card--compact .tntp-staged-metadata,
+.tntp-card.tntp-card--compact .tntp-relationships,
+.tntp-card.tntp-card--compact .tntp-countdown-feedback { display: none; }

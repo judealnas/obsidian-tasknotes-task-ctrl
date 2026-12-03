@@ -1,44 +1,134 @@
 # TaskNotes Task Control
 
-## What it is
+Stage tasks and control TaskNotes’ regular timers from a dockable Obsidian pane. Keep tasks beside your notes, track elapsed time or run a countdown, and start, pause, resume, stop, or complete tasks from their cards.
 
-An Obsidian plugin that adds a dockable pane for monitoring and controlling TaskNotes' regular (non-Pomodoro) task time tracking. TaskNotes already has a Pomodoro pane, but for normal task timing the only sign that a task is being timed is a small status-bar indicator in the bottom right of the window. This pane fills that gap: keep it open beside your notes to see what you are timing and how long you've spent on it, and start, pause, resume, stop or complete a task's timer in one or two clicks.
+This branch prepares **0.6.1**, adding flexible minute input to the [published 0.6.0 release](docs/releases/0.6.0.md). Installation instructions below use the latest published stable version, **0.6.0**.
 
-![Staged tasks in TaskNotes Task Control, with the full-width add button](docs/assets/panel.png)
+![Staged task cards with nested subtasks, an expanded parent list, and countdown controls](docs/assets/panel.png)
 
-![Two running task timers with Pause all, Resume all and Stop all controls](docs/assets/timers.png)
+![Countdown and paused stopwatch cards in the Timers pane, with bulk controls](docs/assets/timers.png)
 
 ## Requirements
 
-- Obsidian 1.12.2 or later. The pane layouts and Configure staged field settings button have been checked in a running desktop Obsidian vault. Physical mobile behavior remains unverified.
-- TaskNotes 4.10.0 or later, installed and enabled. The pane is a companion to TaskNotes. If TaskNotes is missing, disabled or too old, the pane explains the issue and connects when TaskNotes becomes ready.
+- **Obsidian 1.12.2 or later.**
+- **TaskNotes 4.10.0 or later**, installed and enabled, for regular timers.
+- **TaskNotes 4.13.0 or later** with the required API capabilities for staging and recurring completion. Relationships and task creation also depend on the corresponding TaskNotes capabilities.
+
+If TaskNotes is missing, disabled, or too old, the pane explains the issue and connects when it becomes available. Recorded desktop recurrence checks used TaskNotes 4.18.2; the minimum version does not mean every supported version was tested. Physical mobile behavior and audible notification playback remain unverified.
 
 ## Installation
 
-### Install with BRAT (recommended)
+### BRAT
 
-1. In Obsidian, open **Settings → Community plugins → Browse**, find **TaskNotes**, install it, and enable it.
-2. In the same Browse view, find **BRAT**, install it, and enable it.
-3. Open the command palette and run **BRAT: Add a beta plugin for testing**.
-4. Enter `judealnas/obsidian-tasknotes-task-ctrl` and add the plugin.
-5. In **Settings → BRAT**, choose which release to track:
-   - **Latest** follows the newest version and can include prereleases.
-   - **Frozen version** stays on one release tag. Choose an available tag from the repository’s GitHub releases.
-6. Open **Settings → Community plugins** and enable **TaskNotes Task Control**.
+1. Install and enable TaskNotes and BRAT from **Settings → Community plugins → Browse**.
+2. Run **BRAT: Add a beta plugin for testing** from the command palette.
+3. Enter `judealnas/obsidian-tasknotes-task-ctrl`.
+4. Select release **0.6.0**. Use BRAT’s frozen-version option to stay on a specific release; Latest tracking can include prereleases.
+5. Enable **TaskNotes Task Control** in Community plugins.
 
-See the [BRAT guide](https://github.com/TfTHacker/obsidian42-brat/blob/main/BRAT-DEVELOPER-GUIDE.md) for details about latest and frozen versions. See the [0.4.0 release notes](docs/releases/0.4.0.md) for the release summary and verification limits.
+The BRAT command also installs stable releases. See the [BRAT guide](https://github.com/TfTHacker/obsidian42-brat/blob/main/BRAT-DEVELOPER-GUIDE.md) for tracking options.
 
-The [0.5.0-beta.3 preview](docs/releases/0.5.0-beta.3.md) groups staged subtasks under their staged parents. The [native follow-up record](.planning/verification/2026-11-24-native-followup.md) covers the earlier beta.1 desktop BRAT upgrade. Beta.3 BRAT installation and physical mobile behavior remain unverified.
+### Manual installation
 
-### Manual install
+Download `main.js`, `manifest.json`, and `styles.css` from [release 0.6.0](https://github.com/judealnas/obsidian-tasknotes-task-ctrl/releases/tag/0.6.0). Put them in `<vault>/.obsidian/plugins/tasknotes-task-ctrl/`, then enable the plugin in Community plugins.
 
-1. Download `main.js`, `manifest.json` and `styles.css` from the [release you want](https://github.com/judealnas/obsidian-tasknotes-task-ctrl/releases).
-2. Put the files in `<vault>/.obsidian/plugins/tasknotes-task-ctrl/`.
-3. In **Settings → Community plugins**, enable **TaskNotes Task Control**.
+To build this release from source, check out tag `0.6.0`, run `npm ci` and `npm run build`, and copy the same three files from the repository root.
 
-To build from source, run `npm install` and `npm run build`, then copy the same three files from the repository root.
+## Using the pane
 
-### Switch a vault between local and release builds
+Open the ribbon icon **Open TaskNotes Task Control** or run **Open timer pane**. The pane initially opens in the right sidebar. Opening it again reveals the existing pane wherever you moved it. Its position survives restarts.
+
+The pane fills its sidebar or editor pane, including widths above 480 pixels. **Staged** and **Timers** have independent saved order and counts. Tabs and controls stay visible while cards scroll.
+
+### Task titles and relationships
+
+Click a task title to open its note; Ctrl/Cmd-click opens it in a new tab. Titles use TaskNotes’ link overlay when enabled, including its native status controls and menu. Scheduled dates are hidden in these title chips. If a title appears as a plain link after loading, click **Refresh task titles** beside the tabs to render titles again, including parent and subtask links.
+
+Cards can show two collapsible lists:
+
+- **Parents · N** lists parents supplied by TaskNotes. When listed parents are related, ancestors appear before descendants, from root toward nearest parent. The list does not recursively add missing ancestors.
+- **Subtasks · 1 of 3 complete** lists immediate subtasks. The completion count appears when TaskNotes’ completed statuses are available.
+
+Expansion stays open during refreshes of the same card. Right-click a relationship title for its TaskNotes menu. Empty or unavailable lists are omitted. The card’s **Complete** action applies to its main task.
+
+Cards show staged date, calendar age, and contexts where available, for example **Nov 18 · today · @home**. Timer cards without a staged date show their contexts. Tags are not displayed.
+
+### Staging tasks
+
+In **Settings → TaskNotes Task Control**, click **Configure staged field**. This registers the fixed key `staged` as a TaskNotes **Date** field with **no default value**. Setup runs only when clicked and preserves existing fields, notes, and task form layouts. If the key conflicts or setup is unavailable, configure it under **TaskNotes → Task Properties → Custom User Fields**. Incorrect or unreadable configuration disables staging with an explanation.
+
+With **Staged** selected:
+
+- Click **+** for a searchable batch picker. Completed, archived, and already-staged tasks are hidden. Selections are appended in selection order, and the picker stays open.
+- Alternatively, right-click a task and choose **Note actions → Stage task**. Staging an already-staged task preserves its date and order.
+- Staging writes `staged: YYYY-MM-DD` through TaskNotes. Tasks remain staged until completed or unstaged. Future dates appear on that local calendar date. Midnight updates age and eligibility; it does not clear the list or write task notes.
+- Use each card’s timer controls, or **✕** to unstage. Unstaging stops eligible regular timing or clears a saved pause, protects Pomodoro timing, and writes `staged: null`.
+
+Staged subtasks appear beneath their nearest known staged ancestor. Guide lines show the branches. The chevron before a title folds its staged descendants independently of the **Subtasks** relationship list and the card’s **Show details** triangle.
+
+Drag a card’s grip, or use Up/Down keys on it, to reorder cards with the same displayed parent. A parent moves with its descendants. Dragging near the pane edges scrolls the list. Mobile layouts provide **▲/▼** controls; screen readers announce the new position.
+
+### Focusing staged tasks
+
+Click **Configure focused field** in **Settings → TaskNotes Task Control** to register `focused` as a TaskNotes **Boolean** field with no default. Use the eye button to focus or unfocus a staged task. **All** shows the full staged list, and **Focused** shows its focused tasks. Focus is stored in TaskNotes and survives reopening the pane. The selected filter is remembered.
+
+Focusing expands a card. Unfocusing makes it compact. Use **Show details** or **Hide details** to change the card’s display without changing its focus or filter membership. These controls work before focused field setup. Your display choice survives switching filters while the pane is open. A focus change or reopening the pane restores the display based on the task’s focus.
+
+Tasks with a status that TaskNotes marks completed, and archived tasks, are hidden from Staged. Task Control keeps the staging and focus properties as they are when you complete a task elsewhere. If you reopen it to an incomplete status and it is still staged with `focused: true`, it appears focused again.
+
+### Adding and creating tasks
+
+With **Timers** selected, **+** adds an idle card without starting tracking. Completed tasks remain selectable at the end of the picker. Adding a running or paused task leaves it unchanged.
+
+In either picker, **Enter** selects a result. **Shift+Enter** creates a task from the search query using TaskNotes’ natural-language parser, then stages it or adds an idle timer card. Include a title; a query containing only properties cannot create a task. Creation waits for parsing and happens inside the picker.
+
+Idle cards and their order survive pane closure and restarts. **✕** on an idle Timers card removes only that local card, preserving staging and time entries. Cards follow note and folder renames and disappear when their notes are deleted. If saving fails, a Notice warns that the latest changes may not survive a restart.
+
+### Stopwatch and countdown modes
+
+Choose a mode on an idle card before pressing **Start**:
+
+| Mode | Behavior |
+| --- | --- |
+| **Stopwatch** | Shows elapsed session time in `H:MM:SS`. |
+| **Countdown** | Shows remaining time and stops the tracked entry when the duration expires. |
+
+In this branch, enter a positive countdown duration as minutes, `mm:ss`, or `hh:mm:ss`: `70`, `70:00`, and `1:10:00` all mean 1 hour 10 minutes. Seconds must be below 60; minutes must also be below 60 when an hours component is present. This works both on task cards and in the default-duration setting. Published 0.6.0 accepts `mm:ss` and `hh:mm:ss` with minutes below 60. The initial default is **45 minutes**, configurable in settings. Mode and duration cannot be changed while running or paused.
+
+**Pause** freezes the session; **Resume** continues from the remaining time. **Stop** returns a countdown to an editable duration containing the remaining time. After successful expiration, the original duration is available to run again. Unstarted duration edits are temporary; running and paused countdown records are saved.
+
+Expiration works while the pane is closed, provided the plugin, Obsidian, and TaskNotes are running and available. It stops the matching regular entry and leaves the task incomplete. It cannot stop tracking while Obsidian is closed or suspended; an overdue countdown is handled when execution resumes and TaskNotes is available. Tracked time can therefore exceed the duration. Pomodoro-owned entries are protected.
+
+### Timer controls and completion
+
+- **Start** starts regular TaskNotes tracking. A failed start leaves the idle card available to retry.
+- **Pause** closes the current TaskNotes entry and freezes the displayed session. **Resume** opens a new entry and continues that session.
+- **Stop timer** stops the displayed entry. On a paused card, it clears the saved pause without another TaskNotes write.
+- **Pause all**, **Resume all**, and **Stop all** act on eligible running or paused timers sequentially. They leave idle cards in place.
+- **Complete** stops eligible regular timing before completing the task. If only part of the action succeeds, a Notice explains what still needs checking.
+
+Pauses survive restarts and note moves. They clear when the note is deleted, the task is completed, or a Pomodoro starts on that task. Starting a paused stopwatch elsewhere in TaskNotes resumes its displayed session; starting a paused countdown externally clears its countdown record and tracks it as a stopwatch.
+
+Recurring completion follows the occurrence resolved by TaskNotes, which can differ from the requested calendar date. Saved completion records protect against repeated or uncertain recurring writes. They are retained; refreshing the pane does not import external completion history.
+
+Active Pomodoro timers are hidden and protected from bulk stop/pause actions. If ownership cannot be checked, the pane displays all timers with an explanation and disables affected write actions. Pane write controls are disabled while another pane action runs.
+
+Several timers can run at once. New timer cards appear at the top; drag the grip or use its Up/Down keys to save a different order. The total includes the running session and sums raw entries to the second. TaskNotes rounds entries down to whole minutes, so totals can differ by up to a minute per entry. The pane also shows timers on archived tasks, which TaskNotes’ status bar hides.
+
+## Settings
+
+| Setting | Purpose |
+| --- | --- |
+| **Configure staged field** | Register the Date field required for staging. |
+| **Completion status** | Use the first completed TaskNotes status or choose another. A removed selection falls back to the first; no completed statuses disables Complete. |
+| **Default countdown duration** | Initial duration when selecting countdown on a card. |
+| **Countdown notification** | **Off**, **In-app**, **Desktop**, or **Both**. Default: In-app. Desktop options require desktop notification support and permission. |
+| **Play sound** and **Sound volume** | Enable the countdown tone and set its volume. Off notification delivery suppresses sound too. |
+| **Test notification** | Preview the selected notification and sound settings. |
+
+Desktop-only delivery has no automatic in-app fallback when desktop notifications are unavailable. Use Both if you also want an Obsidian Notice.
+
+## Switch a vault between local and release builds
 
 Requires Node.js 22 or later and Git. Install this plugin in the target vault first, then configure its location once:
 
@@ -52,7 +142,7 @@ Before switching, disable **TaskNotes Task Control** in Obsidian's Community plu
 
 ```powershell
 npm run vault:local                       # Build this checkout, including uncommitted changes
-npm run vault:release -- 0.4.0              # Download this exact GitHub release
+npm run vault:release -- 0.6.0              # Download this exact GitHub release
 npm run vault:status                      # Identify the installed files
 npm run vault:undo                        # Restore files from the previous switch
 ```
@@ -68,75 +158,20 @@ Keeping saved data does not guarantee that an older release can read a newer bui
 
 Run `npm run test:vault-switch` to exercise switching and recovery against temporary test vaults without opening Obsidian.
 
-## Using the pane
-
-Version 0.3.0 added **Staged** beside **Timers**, with independent saved order, task/running-timer counts, and a running cue on Timers. Version 0.4.0 uses plugin ID `tasknotes-task-ctrl` and installs in `.obsidian/plugins/tasknotes-task-ctrl/`; Obsidian command IDs use the `tasknotes-task-ctrl:` prefix. The saved pane view type remains `tasknotes-timer-pane` for layout compatibility. The repository is `judealnas/obsidian-tasknotes-task-ctrl`.
-
-Cards use fixed details: staged date, relative age, and context on one line, for example **Nov 18 · today · @home**. Multiple contexts appear as **@home, @work**; missing contexts add no separator. Timer cards without a staged date show just their contexts. Tags are not displayed.
-
-Cards in both tabs show parent task chips and a collapsed subtask summary, for example **Subtasks · 1 of 3 complete**. Expand the summary to see immediate subtask chips. Relationship chips use TaskNotes' title renderer, including its native status and interaction controls when the TaskNotes link overlay is enabled. Right-click a parent or subtask to open its TaskNotes menu. Scheduled dates are hidden in the pane's title chips. The card's Complete action still applies to its main task. Empty or unavailable relationship sections are omitted. This requires TaskNotes' public relationship API; timers continue to work when those optional features are unavailable. The published beta.1 uses plain relationship links with informational status symbols; beta.2 includes the chip renderer.
-
-In beta.3, the **Staged** pane indents staged subtask cards beneath their nearest known staged ancestor. Guide lines show which cards belong to each branch. The arrow beside a card title folds its staged descendants independently of the **Subtasks** list, which shows all immediate subtasks. Use the grip or its Up and Down keys to reorder cards that share the same parent in the displayed tree. A parent moves with its descendants.
-
-In either task picker, **Enter** selects a result and **Shift+Enter** creates a new task from the current search query using TaskNotes' natural-language parser. Creation waits for pending parsing; queries containing only properties must be edited to include a task title. The saved task is staged or added as an idle timer card. Creation happens inline; it does not open TaskNotes' separate creation window.
-
-### Daily staging
-
-At the top of **Settings → TaskNotes Task Control**, use **Configure staged field** to register **key `staged`**, type **Date**, with **no default value** in TaskNotes. The key is fixed. Setup only adds the field registration; it preserves existing TaskNotes fields, notes and task form layouts. If setup cannot run or the key conflicts with an existing field, configure it in TaskNotes settings → Task Properties → Custom User Fields. The button uses the theme accent color while setup is needed. Once configured, it becomes disabled with a green confirmation message. Setup uses TaskNotes internals and runs when you press the button. Incorrect or unreadable setup disables staging and explains how to recover.
-
-- The full-width **+** button below the tabs opens a searchable batch picker when **Staged** is selected. Selected tasks are appended to the list. Multiple choices keep their selection order and the picker stays open. Completed, archived and already-staged tasks are hidden.
-- Staging writes `staged: YYYY-MM-DD` through TaskNotes. Staged tasks stay until completed or unstaged; future dates stay hidden until that local calendar date. Cards show the number of calendar days since staging.
-- Right-click a task and choose **Note actions → Stage task** to stage it without opening the picker. This also works from task titles in the timer pane. Already-staged tasks keep their existing date and order.
-- Start, pause, resume, stop or complete from each staged card. **✕** unstages immediately, stopping regular timing or clearing a saved pause while protecting Pomodoro timing. It writes `staged: null`.
-- **Complete** stops eligible regular timing before completion. Recurring tasks follow TaskNotes' resolved occurrence, which can differ from the requested calendar date on an off-schedule request. Repeated pane completion is protected against replay. Failures use Notices; successful completion is quiet.
-- There is no Done today section or rollover-hour setting. Midnight only updates the calendar age and reveals eligible future-dated tasks; it never clears the list or writes task frontmatter.
-- Drag a reorder handle or use its Up/Down keys. Dragging near the pane edges scrolls the list. On mobile, left-side **▲/▼** controls move a card within its own tab; screen readers receive its new position.
-
-Completion safety records remain stored to avoid replaying uncertain or completed recurring writes. Refreshing the list does not collect external completion history.
-
-Staging and recurring completion require TaskNotes **4.13.0+** and the relevant public API capabilities. Missing materialization capabilities disable the affected action with an explanation. Regular timers retain the **4.10.0+** floor. Native Phase 7 recurrence checks so far cover **4.18.2** only. Published BRAT upgrades from 0.2.0 to 0.3.0 and from 0.4.0 to 0.5.0-beta.1 have been checked in disposable desktop vaults; see the [native follow-up evidence](.planning/verification/2026-11-24-native-followup.md) for preservation checks and limits. Physical mobile-device acceptance remains open. The current source removes the beta.1 Done today and custom rollover features; their former acceptance checks are superseded.
-
-### Timer controls
-
-With **Timers** selected, **Pause all**, **Resume all** and **Stop all** share one full-width row beneath **+**. The tabs and controls stay visible while the cards scroll.
-
-- Open it with the ribbon icon "Open TaskNotes Task Control" or the command "Open timer pane". It opens in the right sidebar. If the pane is already open, it is revealed where it is instead of opening a second copy, and it stays in place across restarts.
-- While a timer runs, the card shows the task title (click it to open the note; Ctrl/Cmd-click opens it in a new tab), the current session as H:MM:SS ticking every second, and the task's total tracked time including the running session.
-- "Stop timer" stops only the timer the card displays.
-- Several timers at once: the pane shows one card per timer, new timers at the top. Drag a card's handle (or press Up/Down arrow on it) to reorder; the order is remembered.
-- With **Timers** selected, **+** below the tabs opens a searchable picker and adds an idle card to Timers without starting time tracking. Completed tasks remain selectable at the end of the list. Adding an already running or paused task leaves it unchanged.
-- Added cards and their order are remembered across pane closure and Obsidian restarts. Choose **Start** on an idle card to start its timer through the normal TaskNotes controls. A failed Start keeps the card available to retry.
-- The **✕** button on an idle Timers card removes it only from this local list. It does not change the task, its staging, or its time entries. Added cards follow note and folder renames and are removed when their notes are deleted. A save-failure Notice means the latest local changes may not survive a restart.
-- "Stop all" stops regular timers sequentially and preserves the timer owned by an active Pomodoro. It is disabled when ownership cannot be verified or there is nothing eligible to stop.
-- "Complete" beside Stop stops eligible regular timing before completing the task. If an action partly succeeds, a Notice explains what still needs checking; completed tasks are never rolled back automatically.
-- Settings → TaskNotes Task Control → Completion status offers "Same as TaskNotes" (the first completed status) and TaskNotes' live completed statuses. A removed saved status falls back to the first completed status. No completed statuses means Complete is disabled.
-- "Pause" on a card stops its TaskNotes time entry and keeps the card in place, marked "Paused", with the session time frozen. "Resume" starts a new TaskNotes entry on the same task and the session carries on from the paused value. Pause and Resume write only through TaskNotes, so its status bar, cards and totals stay in sync.
-- "Pause all" and "Resume all" in the header pause every regular running timer, or resume every paused card, one at a time.
-- Pauses are remembered across restarts. A pause follows its note when the note is renamed or moved, and is cleared when the note is deleted, the task gets a completed status, or a Pomodoro starts on that task. Starting the task's timer elsewhere in TaskNotes turns the paused card back into a running one.
-- "Stop timer" on a paused card clears the pause without another TaskNotes write. "Complete" works on paused cards too. "Stop all" also clears every pause. Pause all, Resume all and Stop all leave idle added cards in place.
-- A timer owned by an active Pomodoro is hidden from the pane and left alone by Stop all and Pause all. The Timers picker marks the Pomodoro's task "Pomodoro"; adding it does not start another timer. Idle Start uses the existing Pomodoro protections. If the pane can't check Pomodoro ownership it shows every timer with the note "Can't check Pomodoro. Showing all timers."
-- The pane never stops a timer without a click. TaskNotes' own completion and archive settings still govern actions made elsewhere. All pane write controls are disabled while an action runs.
-
-Differences from TaskNotes' own displays, all expected:
-
-- Totals are summed to the second from the raw time entries. TaskNotes rounds each entry down to whole minutes, so the pane's total can be up to a minute per entry higher than TaskNotes' total.
-- The pane always shows H:MM:SS. TaskNotes' status bar shows M:SS under an hour, so `0:42:17` in the pane is `42:17` in the status bar.
-- TaskNotes' status bar hides timers on archived tasks. The pane does not.
-
 ## Development
 
 Develop only in the repo's `dev-vault/` folder, never in your real vault. The build scripts only ever write into `dev-vault/.obsidian/plugins/tasknotes-task-ctrl/` (and `main.js` at the repo root for `npm run build`). The vault-switch commands install into the vault you explicitly configure. Run development tests in the disposable dev vault.
 
-1. `npm install`
+1. Install Node.js 24 (used by the release workflow), then run `npm ci`.
 2. `npm run seed` creates `dev-vault/` with four seed tasks in `TaskNotes/Tasks/`. Re-running it leaves existing notes alone. `npm run seed -- --reset` restores the seed notes to their tracked contents. Neither deletes anything or touches `dev-vault/.obsidian/`.
 3. Open `dev-vault/` as a vault in Obsidian ("Open folder as vault"), and turn off Restricted mode when asked.
 4. One-time manual installs into the dev vault:
-   - TaskNotes (native Phase 7 checks use 4.18.2), from Settings → Community plugins → Browse.
+   - TaskNotes (recorded recurrence checks use 4.18.2), from Settings → Community plugins → Browse.
    - Hot Reload 0.3.1 from https://github.com/pjeby/hot-reload/releases. It isn't in the community directory: download its `main.js` and `manifest.json` into `dev-vault/.obsidian/plugins/hot-reload/`.
 5. In Settings → Community plugins, enable TaskNotes, Hot Reload and TaskNotes Task Control.
 6. `npm run dev` builds in watch mode into the dev vault. Hot Reload reloads the plugin about 0.75 s after `main.js` or `styles.css` changes. A `manifest.json` change needs a manual plugin toggle off and on.
 7. `npm run deploy` does a one-shot build into the dev vault.
-8. `npm run check` is the definition of done: the build, `tsc -noEmit`, ESLint with eslint-plugin-obsidianmd at zero warnings, Vitest, and the vault-switch tests must all pass.
+8. `npm run check` is the definition of done: the build, `tsc -noEmit`, ESLint with eslint-plugin-obsidianmd at zero warnings, Vitest, vault-switch tests, and release-workflow tests must all pass.
 9. Never commit `dev-vault/`. It is git-ignored because it holds third-party plugins and TaskNotes' `data.json`. Seed notes are tracked in `dev-vault-seed/` instead.
 
 ### Automated UAT (Windows dev only)
@@ -166,11 +201,9 @@ The instance listens for DevTools connections on port 9333. That port is localho
 
 Beta releases come from a version branch named `x.y.z`; stable releases come from `master`.
 
-1. Merge feature and fix branches into the target version branch, for example `0.6.0`.
-2. On that branch, run `npm version 0.6.0-beta.4 --no-git-tag-version` (using the intended version), add release notes at `docs/releases/<tag>.md`, and run `npm run check`. Commit the version files, notes, and rebuilt `main.js`.
-3. Tag that version-branch commit without a `v` prefix, then push the branch and tag together: `git push --atomic origin 0.6.0 refs/tags/0.6.0-beta.4`.
-4. For stable publication, prepare the stable version (for example `npm version 0.6.0 --no-git-tag-version`), notes, and checked build on the version branch. Commit them, merge the version branch into `master`, and run `npm run check` on the resulting commit. Tag that `master` commit `0.6.0` and push `master` and the tag together.
+Use a new, unused version for each release; the examples below use placeholders.
 
-The workflow accepts only `x.y.z-beta.N` (N starts at 1) and `x.y.z`. Before building, it checks that the tag matches `manifest.json` and that its commit is on the required remote branch's main line, following the first parent of each merge commit. Normal and fast-forward merges work. For a normal merge, tag the resulting merge commit, not a commit from the merged feature branch. Existing earlier commits on the required branch remain eligible if the branch advances before the workflow runs. A missing or incorrect branch blocks publication.
-
-The workflow then runs `npm run check` and publishes `main.js`, `manifest.json`, `styles.css`, and `THIRD_PARTY_NOTICES.md`. Betas are GitHub prereleases and do not replace GitHub's Latest release. Release notes come from `docs/releases/<tag>.md` when present. BRAT's latest tracking may still select prereleases. Beta publication does not close outstanding stable-release acceptance checks. These workflow checks govern publication; they do not prevent someone from pushing an invalid tag, which must be corrected separately.
+1. Merge feature and fix branches into the target version branch `x.y.z`.
+2. For a beta, run `npm version x.y.z-beta.N --no-git-tag-version`, add `docs/releases/<tag>.md`, and run `npm run check`. Commit the version files, notes, and rebuilt `main.js`.
+3. Tag that version-branch commit without a `v` prefix, then push the branch and tag together: `git push --atomic origin x.y.z refs/tags/x.y.z-beta.N`.
+4. For stable publication, prepare version `x.y.z`, release notes, and the checked build on the version branch. Commit them, merge into `master`, and run `npm run check` on the resulting commit. Tag that `master` commit `x.y.z` and push `master` and the tag together.

@@ -1,4 +1,5 @@
 import { normalizeTimerPath } from "../model/pomodoroOwnership";
+import { focusFieldStatus } from "../model/focusing";
 import { fieldStatus, type FieldStatus } from "../model/stagedField";
 import { deriveStaged, type StagedItem } from "../model/staging";
 import { calendarDate } from "../model/calendarDate";
@@ -15,6 +16,7 @@ export interface StagingSnapshot {
 	supported: boolean;
 	field: FieldStatus;
 	canStage: boolean;
+	canFocus?: boolean;
 	warning: string;
 	/** Null unless a current, unfiltered full task read succeeded. */
 	authoritativePaths: ReadonlySet<string> | null;
@@ -32,6 +34,7 @@ export interface StagingStoreDeps {
 }
 
 function under(path: string, parent: string): boolean { return path === parent || path.startsWith(parent + "/"); }
+type StagedRename = { from: string; to: string };
 
 /** Shared read-only projection. Failed reads retain cards and revoke write readiness. */
 export class StagingStore {
@@ -44,9 +47,9 @@ export class StagingStore {
 	private dirty = false;
 	private inFlight: Promise<void> | null = null;
 	private cancel: (() => void) | null = null;
-	private readonly listeners = new Set<() => void>();
+	private readonly listeners = new Set<(rename?: StagedRename) => void>();
 	private readonly off: Array<() => void>;
-	private remaps: Array<{ from: string; to: string }> = [];
+	private remaps: StagedRename[] = [];
 	constructor(private readonly deps: StagingStoreDeps) {
 		this.snapshot = { ...this.snapshot, supported: deps.gateway.stagingAvailability().available };
 		this.off = [deps.gateway.onState(() => { this.invalidate(); this.requestRefresh(); }), deps.gateway.onData(() => { this.invalidate(); this.requestRefresh(); })];
@@ -88,12 +91,12 @@ export class StagingStore {
 			const path = under(item.taskPath, from) ? to + item.taskPath.slice(from.length) : item.taskPath;
 			if (!mapped.has(path)) mapped.set(path, { ...item, taskPath: path, task: { ...item.task, path } });
 		}
-		this.snapshot = { ...this.snapshot, items: [...mapped.values()] }; this.notify();
+		this.snapshot = { ...this.snapshot, items: [...mapped.values()] }; this.notify({ from, to });
 	}
-	subscribe(listener: () => void): () => void { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; }
+	subscribe(listener: (rename?: StagedRename) => void): () => void { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; }
 	invalidate(): void {
 		this.generation++;
-		this.snapshot = { ...this.snapshot, field: { kind: "unknown" }, canStage: false, authoritativePaths: null };
+		this.snapshot = { ...this.snapshot, field: { kind: "unknown" }, canStage: false, canFocus: false, authoritativePaths: null };
 		this.notify();
 	}
 	requestRefresh(): void {
@@ -107,7 +110,7 @@ export class StagingStore {
 		this.cancel?.(); this.cancel = null;
 		if (this.disposed) return Promise.resolve();
 		if (this.inFlight) this.generation++;
-		this.snapshot = { ...this.snapshot, canStage: false, field: { kind: "unknown" }, authoritativePaths: null };
+		this.snapshot = { ...this.snapshot, canStage: false, canFocus: false, field: { kind: "unknown" }, authoritativePaths: null };
 		this.notify();
 		if (this.inFlight) { this.dirty = true; return this.inFlight; }
 		const run = this.refreshLoop().finally(() => { if (this.inFlight === run) this.inFlight = null; });
@@ -134,6 +137,7 @@ export class StagingStore {
 		if (this.disposed || gateway.getState().kind !== "ready") return;
 		if (generation !== this.generation || evidenceRevision !== this.deps.completions?.revision) { this.dirty = true; return; }
 		const field = fieldStatus(fields.status === "fulfilled" ? fields.value : null);
+		const focusField = focusFieldStatus(fields.status === "fulfilled" ? fields.value : null);
 		const good = tasks.status === "fulfilled" && Array.isArray(tasks.value) && statuses.status === "fulfilled" && Array.isArray(statuses.value);
 		let warning = !good ? "Couldn't refresh staged tasks. Showing the last available tasks." : field.kind === "unknown" ? "Couldn't check the staged field configuration." : "";
 		const rawTasks = tasks.status === "fulfilled" && Array.isArray(tasks.value) ? tasks.value.filter(task => typeof task?.path === "string") : null;
@@ -170,9 +174,10 @@ export class StagingStore {
 			items,
 			loaded: this.snapshot.loaded || good, supported: true, field,
 			canStage: good && field.kind === "ok" && !field.hasDefault,
+			canFocus: good && focusField.kind === "ok" && !focusField.hasDefault,
 			warning, authoritativePaths: paths,
 		};
 		this.notify();
 	}
-	private notify(): void { for (const listener of [...this.listeners]) { try { listener(); } catch { this.deps.log("A staged task listener failed."); } } }
+	private notify(rename?: StagedRename): void { for (const listener of [...this.listeners]) { try { listener(rename); } catch { this.deps.log("A staged task listener failed."); } } }
 }

@@ -6,6 +6,7 @@
  */
 import {
 	ItemView,
+	Notice,
 	setIcon,
 	setTooltip,
 	type WorkspaceLeaf,
@@ -17,6 +18,7 @@ import type { StagingController } from "../state/StagingController";
 import { displayTitle, taskDisplayKey } from "../model/timeMath";
 import { normalizeTimerPath } from "../model/pomodoroOwnership";
 import { orderStaged } from "../model/staging";
+import { isFocused } from "../model/focusing";
 import { stagedHierarchy } from "../model/stagedHierarchy";
 import type { StagedOrderStore } from "../state/StagedOrderStore";
 import { CardList } from "./CardList";
@@ -43,6 +45,7 @@ const timerCardKey = (timer: TaskCardModel): string => timer.state === "idle" ? 
 export const VIEW_TYPE_TIMER_PANE = "tasknotes-timer-pane";
 
 export interface TimerPaneServices {
+ focusFilter?: { load(): Promise<boolean>; save(focusedOnly: boolean): Promise<void> };
  idleCards?: IdleCardStore;
  completions?: CompletionStore;
  completion?: CompletionController;
@@ -74,6 +77,9 @@ interface TabElements {
 interface PaneElements {
 	root: HTMLElement;
 	start: HTMLButtonElement;
+	focusFilter: HTMLElement;
+	filterAll: HTMLButtonElement;
+	filterFocused: HTMLButtonElement;
 	bulkControls: HTMLElement;
 	pauseAll: HTMLButtonElement;
 	resumeAll: HTMLButtonElement;
@@ -97,8 +103,11 @@ export class TimerPaneView extends ItemView {
 	private cards: CardList<TaskCardModel, TaskCard> | null = null;
 	private stagedCards: CardList<TaskCardModel, TaskCard> | null = null;
 	private stagedRelationships = new Map<string, CardRelationshipSnapshot>();
+	private stagedDetails = new Map<string, { focused: boolean; expanded: boolean }>();
 	private relationships: CardRelationships | null = null;
 	private tab: PaneTab = "timers";
+	private focusedOnly = false;
+	private filterRestored = false;
 	private readonly paneId = `tntp-pane-${++nextPaneId}`;
 	/** Wall-clock time of the previous tick, for sleep/wake gap detection. */
 	private lastTickMs: number | null = null;
@@ -127,10 +136,13 @@ export class TimerPaneView extends ItemView {
 	}
 
 	override getState(): Record<string, unknown> {
-		return { ...super.getState(), tab: this.tab };
+		return { ...super.getState(), tab: this.tab, focusedOnly: this.focusedOnly };
 	}
 
 	override async setState(state: unknown, result: ViewStateResult): Promise<void> {
+		if (state !== null && typeof state === "object" && "focusedOnly" in state && typeof state.focusedOnly === "boolean") {
+			this.focusedOnly = state.focusedOnly; this.filterRestored = true;
+		}
 		this.tab = state !== null && typeof state === "object" && !Array.isArray(state) &&
 			"tab" in state && (state.tab === "staged" || state.tab === "timers") ? state.tab : "timers";
 		this.updateTabs();
@@ -148,6 +160,7 @@ export class TimerPaneView extends ItemView {
 		this.cards = null;
 		this.relationships?.dispose();
 		this.stagedRelationships.clear();
+		this.stagedDetails.clear();
 		const relationships = new CardRelationships(gateway);
 		this.relationships = relationships;
 		this.register(() => relationships.dispose());
@@ -167,6 +180,18 @@ export class TimerPaneView extends ItemView {
 		const stagedButton = strip.createEl("button", { text: "Staged", cls: "tntp-tabs__tab" });
 		const timersButton = strip.createEl("button", { text: "Timers", cls: "tntp-tabs__tab" });
 		const stagedCount = stagedButton.createSpan({ cls: "tntp-tabs__count", text: " 0" });
+		const focusFilter = row.createDiv({ cls: "tntp-focus-filter", attr: { role: "group", "aria-label": "Staged task filter" } });
+		const filterAll = focusFilter.createEl("button", { text: "All", attr: { type: "button" } });
+		const filterFocused = focusFilter.createEl("button", { text: "Focused", attr: { type: "button" } });
+		for (const [button, focusedOnly] of [[filterAll, false], [filterFocused, true]] as const) {
+			this.registerDomEvent(button, "click", () => {
+				if (this.focusedOnly === focusedOnly) return;
+				this.focusedOnly = focusedOnly;
+				this.filterRestored = true;
+				void this.services.focusFilter?.save(focusedOnly).catch(() => new Notice("Couldn't save the staged filter. It may reset when reopening."));
+				this.render(); this.app.workspace.requestSaveLayout();
+			});
+		}
 		const timersCount = timersButton.createSpan({ cls: "tntp-tabs__count", text: " 0" });
 		const stagedPanel = root.createDiv({ cls: ["tntp-panel", "tntp-panel--staged"] });
 		const timersPanel = root.createDiv({ cls: ["tntp-panel", "tntp-panel--timers"] });
@@ -179,6 +204,22 @@ export class TimerPaneView extends ItemView {
 				controller: this.services.controller, completion: this.services.completion, isBusy: () => this.isBusy(),
 				countdown: this.services.countdown, onCountdownChange: () => this.render(),
 				unstage: this.services.stagingController ? target => this.services.stagingController!.unstage(target) : undefined,
+				onDetailsToggle: (task, expanded) => {
+					const path = normalizeTimerPath(task.taskPath);
+					const focused = !!task.focused;
+					if (expanded === focused) this.stagedDetails.delete(path);
+					else this.stagedDetails.set(path, { focused, expanded });
+					this.render();
+				},
+				setFocused: this.services.stagingController ? async (target, focused) => {
+					const doc = this.containerEl.doc;
+					const restoreFocus = !!doc.activeElement && stagedPanel.contains(doc.activeElement);
+					const result = await this.services.stagingController!.setFocused(target, focused);
+					// Disabling the busy button can blur it before its filtered card disappears.
+					if (!this.closed && result.kind === "updated" && this.focusedOnly && !focused && restoreFocus &&
+						(!doc.activeElement || doc.activeElement === doc.body)) this.els?.filterFocused.focus();
+					return result;
+				} : undefined,
 				onRelationships: snapshot => {
 					this.stagedRelationships.set(timer.taskPath, snapshot);
 					if (stagedRenderScheduled) return;
@@ -238,7 +279,7 @@ export class TimerPaneView extends ItemView {
 		const retry = message.createEl("button", { cls: "tntp-message__retry", text: "Check for TaskNotes" });
 		this.registerDomEvent(retry, "click", () => gateway.probe());
 
-		this.els = { root, start, bulkControls: header, pauseAll, resumeAll, stopAll, pomodoroNote, cards, heading, body, meta, tabs: {
+		this.els = { root, start, focusFilter, filterAll, filterFocused, bulkControls: header, pauseAll, resumeAll, stopAll, pomodoroNote, cards, heading, body, meta, tabs: {
 			staged: { button: stagedButton, count: stagedCount, panel: stagedPanel, heading: stagedHeading, body: stagedBody, meta: stagedMeta, retry: stagedRetry },
 			timers: { button: timersButton, count: timersCount, panel: timersPanel, heading, body, meta },
 		} };
@@ -258,7 +299,17 @@ export class TimerPaneView extends ItemView {
 
 		this.register(store.subscribe(() => { this.render(); void this.refreshCompletion(); }));
 		if (this.services.idleCards) this.register(this.services.idleCards.subscribe(() => this.render()));
-		if (this.services.staging) this.register(this.services.staging.subscribe(() => this.render()));
+		if (this.services.staging) this.register(this.services.staging.subscribe(rename => {
+			if (rename) {
+				const { from, to } = rename;
+				for (const [path, details] of [...this.stagedDetails]) {
+					if (path !== from && !path.startsWith(`${from}/`)) continue;
+					this.stagedDetails.delete(path);
+					this.stagedDetails.set(to + path.slice(from.length), details);
+				}
+			}
+			this.render();
+		}));
 		if (this.services.completions) this.register(this.services.completions.subscribe(() => this.render()));
 		if (this.services.stagingController) this.register(this.services.stagingController.subscribeBusy(() => this.render()));
 		if (this.services.taskCreation) this.register(this.services.taskCreation.subscribe(() => this.render()));
@@ -288,6 +339,10 @@ export class TimerPaneView extends ItemView {
 		void this.services.idleCards?.refresh();
 		this.render();
 		void this.refreshCompletion();
+		if (!this.filterRestored) void this.services.focusFilter?.load().then(focusedOnly => {
+			if (this.closed || this.filterRestored) return;
+			this.focusedOnly = focusedOnly; this.render();
+		}).catch(() => { /* Default to All when preferences cannot be loaded. */ });
 		return Promise.resolve();
 	}
 
@@ -301,6 +356,7 @@ export class TimerPaneView extends ItemView {
 		this.stagedCards?.dispose();
 		this.stagedCards = null;
 		this.stagedRelationships.clear();
+		this.stagedDetails.clear();
 		this.relationships?.dispose();
 		this.relationships = null;
 		this.els = null;
@@ -422,6 +478,9 @@ export class TimerPaneView extends ItemView {
 		const els = this.els;
 		if (!els) return;
 		const { state, timers } = this.currentTimers();
+		els.focusFilter.hidden = this.tab !== "staged";
+		els.filterAll.setAttribute("aria-pressed", String(!this.focusedOnly));
+		els.filterFocused.setAttribute("aria-pressed", String(this.focusedOnly));
 		const connected = state === "running" || state === "idle";
 		els.root.toggleClass("tntp-pane--tasknotes-v5", connected && this.services.gateway.getTaskNotesMajorVersion?.() === 5);
 		els.start.setAttribute("aria-label", this.tab === "staged" ? "Stage tasks" : "Add task");
@@ -449,13 +508,31 @@ export class TimerPaneView extends ItemView {
 		setTextIfChanged(els.tabs.staged.count, ` ${stagedPaths.size}`);
 		setTextIfChanged(els.tabs.timers.count, ` ${runningCount}`);
 		els.tabs.timers.count.toggleClass("tntp-tabs__count--running", runningCount > 0);
+		if (connected) {
+			for (const path of this.stagedDetails.keys()) if (!stagedPaths.has(path)) this.stagedDetails.delete(path);
+		}
 		const stagedModels: TaskCardModel[] = connected ? orderStaged(staging?.items ?? [], this.services.stagedOrder?.get() ?? []).map(item => {
 			const matches = timers.filter(timer => timer.state !== "idle" && normalizeTimerPath(timer.taskPath) === item.taskPath);
 			const timed = matches.find(timer => timer.state === "running") ?? matches[0];
-			return { ...(timed ?? { state: "idle" as const, taskPath: item.taskPath, title: displayTitle(item.task.title, item.taskPath), displayKey: taskDisplayKey(item.task) }), task: item.task, stagedCard: true, stagedMetadata: item.metadata };
+			// The staged projection excludes completed and archived tasks. Reopening an
+			// externally completed task restores focus if its staged and focused fields remain.
+			const focused = isFocused(item.task);
+			const details = this.stagedDetails.get(item.taskPath);
+			// Compare every staged task before filtering so even hidden focus changes reset details.
+			if (details && details.focused !== focused) this.stagedDetails.delete(item.taskPath);
+			const detailsExpanded = details?.focused === focused ? details.expanded : focused;
+			return {
+				...(timed ?? { state: "idle" as const, title: displayTitle(item.task.title, item.taskPath), displayKey: taskDisplayKey(item.task) }),
+				taskPath: item.taskPath, task: item.task, stagedCard: true, stagedMetadata: item.metadata,
+				focused, canFocus: !!staging?.canFocus, detailsExpanded,
+			};
 		}) : [];
 		for (const path of this.stagedRelationships.keys()) if (!stagedPaths.has(path)) this.stagedRelationships.delete(path);
-		this.stagedCards?.reconcile(stagedModels, stagedHierarchy(stagedModels.map(model => model.taskPath), this.stagedRelationships));
+		const visibleModels = this.focusedOnly ? stagedModels.filter(model => model.focused) : stagedModels;
+		const activeElement = this.containerEl.doc.activeElement;
+		const hadFocus = !!activeElement && els.tabs.staged.panel.contains(activeElement);
+		this.stagedCards?.reconcile(visibleModels, stagedHierarchy(visibleModels.map(model => model.taskPath), this.stagedRelationships));
+		if (hadFocus && activeElement && !els.tabs.staged.panel.contains(activeElement)) els.filterFocused.focus();
 		const staged = els.tabs.staged;
 		if (connected) {
 			setTextIfChanged(staged.heading, "");
@@ -468,8 +545,12 @@ export class TimerPaneView extends ItemView {
 				else if (staging.field.kind === "missing" || staging.field.kind === "wrong-type") { heading = "Set up the staged field"; body = "In TaskNotes settings → Task Properties → Custom User Fields, register key staged with type Date and no default value."; }
 				else if (staging.field.kind === "ok" && staging.field.hasDefault) { heading = "Remove the staged field default"; body = "In TaskNotes settings → Task Properties → Custom User Fields, remove the default value from the staged Date field. Existing tasks remain usable."; }
 				if (staging.warning) { heading = "Couldn't refresh staging"; body = staging.warning; }
+				if (!heading && staging.loaded && visibleModels.length === 0) {
+					heading = this.focusedOnly ? "No focused tasks" : "No staged tasks";
+					body = this.focusedOnly ? "Choose All and use the eye button to focus a staged task." : "Choose + to stage tasks for upcoming work.";
+				}
 				setTextIfChanged(staged.heading, heading); setTextIfChanged(staged.body, body);
-				staged.panel.toggleClass("tntp-panel--has-staged", staging.items.length > 0);
+				staged.panel.toggleClass("tntp-panel--has-staged", visibleModels.length > 0);
 				// `refreshNow()` temporarily marks the field unknown while checking TaskNotes.
 				// Show Retry only when the completed read reports a real warning, not during that gap.
 				staged.panel.toggleClass("tntp-panel--staging-retry", !!staging.warning);

@@ -164,3 +164,48 @@ test("successful explicit Stage and Unstage commit independent order only after 
 	expect((await controller.stage(s.target)).kind).toBe("staged"); expect(order.get()).toEqual(["Older.md", "Task.md"]);
 	expect((await controller.unstage(s.target)).kind).toBe("unstaged"); expect(order.get()).toEqual(["Older.md"]); expect(persist).toHaveBeenCalledTimes(2); s.staging.dispose();
 });
+
+test("focus is explicit, preserves a future staged date, and clears on unstage/restage", async () => {
+ const s = commandFixture();
+ s.gateway.setUserFields([{ id: "s", key: "staged", displayName: "Staged", type: "date" }, { id: "f", key: "focused", displayName: "Focused", type: "boolean" }]);
+ s.change({ staged: "2027-01-01" });
+ expect((await s.controller.setFocused(s.target, true)).kind).toBe("updated");
+ expect(s.task()).toMatchObject({ staged: "2027-01-01", focused: true });
+ expect(s.gateway.startCalls).toHaveLength(0);
+ expect(s.staging.getSnapshot().items).toHaveLength(0);
+ expect((await s.controller.setFocused(s.target, false)).kind).toBe("updated");
+ expect(s.task()).toMatchObject({ staged: "2027-01-01", focused: false });
+ await s.controller.setFocused(s.target, true);
+ expect((await s.controller.unstage(s.target)).kind).toBe("unstaged");
+ expect(s.task()).toMatchObject({ staged: null, focused: null });
+ s.change({ focused: true });
+ expect((await s.controller.stage(s.target)).kind).toBe("staged");
+ expect(s.task()).toMatchObject({ focused: null });
+ s.staging.dispose();
+});
+
+test.each(["missing-field", "wrong-type", "default", "unstaged", "archived", "complete", "stale"])("focus rejects %s without writing", async problem => {
+ const s = commandFixture(); s.change({ staged: "2026-11-13" });
+ s.gateway.setUserFields(problem === "missing-field" ? [] : [{ id: "f", key: "focused", displayName: "Focused", type: problem === "wrong-type" ? "text" : "boolean", ...(problem === "default" ? { defaultValue: "true" } : {}) }]);
+ if (problem === "unstaged") s.change({ staged: null });
+ if (problem === "archived") s.change({ archived: true });
+ if (problem === "complete") { s.change({ status: "done" }); s.gateway.statuses = async () => [{ value: "done", isCompleted: true }]; }
+ if (problem === "stale") { const read = s.gateway.getTask.bind(s.gateway); s.gateway.getTask = path => { s.staging.invalidate(); return read(path); }; }
+ expect((await s.controller.setFocused(s.target, true)).kind).toBe("blocked");
+ expect(s.gateway.updateCalls).toHaveLength(0); s.staging.dispose();
+});
+
+test("focus shares the write queue and requires a confirmed saved value", async () => {
+ const s = commandFixture(); s.change({ staged: "2026-11-13" });
+ s.gateway.setUserFields([{ id: "f", key: "focused", displayName: "Focused", type: "boolean" }]);
+ let release!: () => void;
+ const blocking = s.queue.run(() => new Promise<void>(resolve => { release = resolve; }));
+ await Promise.resolve();
+ const pending = s.controller.setFocused(s.target, true);
+ expect((await s.controller.setFocused(s.target, false)).kind).toBe("busy");
+ expect(s.gateway.updateCalls).toHaveLength(0);
+ release(); await blocking; expect((await pending).kind).toBe("updated");
+ s.gateway.updateTask = async () => {}; // Acknowledged but not persisted upstream.
+ expect((await s.controller.setFocused(s.target, false)).kind).toBe("failed");
+ expect(s.controller.isBusy()).toBe(false); s.staging.dispose();
+});
