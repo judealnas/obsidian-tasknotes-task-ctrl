@@ -41,6 +41,7 @@ export function deriveStaged(tasks: readonly TaskInfo[], completed: ReadonlySet<
 		if (typeof task?.path !== "string") continue;
 		const taskPath = normalizeTimerPath(task.path);
 		const date = parseStagedValue(readStaged(task));
+		// External completion hides the task without editing its staged or focused fields.
 		if (!taskPath || !date || date > today || task.archived || completed.has(task.status) || result.has(taskPath)) continue;
 		const age = daysStaged(date, today);
 		result.set(taskPath, { task, taskPath, date, age, metadata: `${formatStagedDate(date)} · ${age === 0 ? "today" : age === 1 ? "1 day ago" : `${age} days ago`}` });

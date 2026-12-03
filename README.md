@@ -64,9 +64,17 @@ With **Staged** selected:
 - Staging writes `staged: YYYY-MM-DD` through TaskNotes. Tasks remain staged until completed or unstaged. Future dates appear on that local calendar date. Midnight updates age and eligibility; it does not clear the list or write task notes.
 - Use each card’s timer controls, or **✕** to unstage. Unstaging stops eligible regular timing or clears a saved pause, protects Pomodoro timing, and writes `staged: null`.
 
-Staged subtasks appear beneath their nearest known staged ancestor. Guide lines show the branches. The arrow beside a title folds its staged descendants independently of the **Subtasks** relationship list.
+Staged subtasks appear beneath their nearest known staged ancestor. Guide lines show the branches. The chevron before a title folds its staged descendants independently of the **Subtasks** relationship list and the card’s **Show details** triangle.
 
 Drag a card’s grip, or use Up/Down keys on it, to reorder cards with the same displayed parent. A parent moves with its descendants. Dragging near the pane edges scrolls the list. Mobile layouts provide **▲/▼** controls; screen readers announce the new position.
+
+### Focusing staged tasks
+
+Click **Configure focused field** in **Settings → TaskNotes Task Control** to register `focused` as a TaskNotes **Boolean** field with no default. Use the eye button to focus or unfocus a staged task. **All** shows the full staged list, and **Focused** shows its focused tasks. Focus is stored in TaskNotes and survives reopening the pane. The selected filter is remembered.
+
+Focusing expands a card. Unfocusing makes it compact. Use **Show details** or **Hide details** to change the card’s display without changing its focus or filter membership. These controls work before focused field setup. Your display choice survives switching filters while the pane is open. A focus change or reopening the pane restores the display based on the task’s focus.
+
+Tasks with a status that TaskNotes marks completed, and archived tasks, are hidden from Staged. Task Control keeps the staging and focus properties as they are when you complete a task elsewhere. If you reopen it to an incomplete status and it is still staged with `focused: true`, it appears focused again.
 
 ### Adding and creating tasks
 

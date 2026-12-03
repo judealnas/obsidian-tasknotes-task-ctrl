@@ -1,4 +1,5 @@
 import { fieldStatus } from "../model/stagedField";
+import { focusCleanup, isFocused } from "../model/focusing";
 import { parseStagedValue, readStaged } from "../model/staging";
 import { calendarDate } from "../model/calendarDate";
 import { normalizeTimerPath, sameEntry, type EntryId } from "../model/pomodoroOwnership";
@@ -246,16 +247,18 @@ export class CompletionController {
   const g = this.deps.gateway;
   await this.confirm(record);
   for (const path of [...record.pendingCleanupPaths]) {
-   if (!g.stagingAvailability().available || fieldStatus(await g.userFields()).kind !== "ok") throw new Error("Staging unavailable");
+   const fields = await g.userFields();
+   if (!g.stagingAvailability().available || fieldStatus(fields).kind !== "ok") throw new Error("Staging unavailable");
    const task = await g.getTask(path);
    if (!task) throw new Error("Task unavailable");
    if (path !== record.sourcePath && this.parentPath(task, await g.listTasks()) !== record.beforeEvidence.parentPath) throw new Error("Cleanup identity changed");
    const staged = record.cleanupEvidence?.find(e => e.path === path)?.staged ?? record.beforeEvidence.staged;
    // A later explicit restage is not this action's cleanup obligation.
    if (readStaged(task) === staged) {
-    await g.updateTask(path, { staged: null }, { source: MUTATION_SOURCE, reason: "completion staged cleanup", correlationId: record.attemptId });
+    const focusPatch = focusCleanup(fields);
+    await g.updateTask(path, { staged: null, ...focusPatch }, { source: MUTATION_SOURCE, reason: "completion staged cleanup", correlationId: record.attemptId });
     const after = await g.getTask(path);
-    if (!after || readStaged(after) === staged) throw new Error("Cleanup not confirmed");
+    if (!after || readStaged(after) === staged || ("focused" in focusPatch && isFocused(after))) throw new Error("Cleanup not confirmed");
    }
    record.pendingCleanupPaths = record.pendingCleanupPaths.filter(p => p !== path);
    await this.save(record);

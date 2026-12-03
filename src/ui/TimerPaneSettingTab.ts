@@ -1,5 +1,6 @@
 import { showCountdownNotification } from "./countdownNotification";
 import { fieldStatus } from "../model/stagedField";
+import { focusFieldStatus } from "../model/focusing";
 import { Notice, Platform, PluginSettingTab, Setting, type App, type Plugin } from "obsidian";
 import { countdownDelivery, resolveCompletionStatus, type CountdownNotification, type TimerPaneSettings } from "../settings";
 import type { TaskNotesGateway } from "../tasknotes/TaskNotesBridge";
@@ -11,6 +12,7 @@ export interface TimerPaneSettingDeps {
 	getSettings: () => TimerPaneSettings;
 	saveSettings: (settings: TimerPaneSettings) => Promise<void>;
 	configureStaged: () => Promise<string>;
+	configureFocused?: () => Promise<string>;
 	ready: () => Promise<void>;
 }
 
@@ -30,9 +32,13 @@ export class TimerPaneSettingTab extends PluginSettingTab {
 		try { await this.deps.ready(); statuses = await this.deps.gateway.statuses(); }
 		catch { unavailable = true; }
 		let configured = false;
+		let focusConfigured = false;
 		try {
-			const field = fieldStatus(await this.deps.gateway.userFields());
+			const fields = await this.deps.gateway.userFields();
+			const field = fieldStatus(fields);
 			configured = field.kind === "ok" && !field.hasDefault;
+			const focusField = focusFieldStatus(fields);
+			focusConfigured = focusField.kind === "ok" && !focusField.hasDefault;
 		} catch { /* Keep setup available when the catalog cannot be read. */ }
 		if (generation !== this.generation) return;
 		const setup = new Setting(this.containerEl)
@@ -51,6 +57,20 @@ export class TimerPaneSettingTab extends PluginSettingTab {
 			});
 		if (configured) {
 			setup.descEl.createDiv({ cls: "tntp-settings-success", text: "TaskNotes is appropriately configured for staging." });
+		}
+		if (this.deps.configureFocused) {
+			new Setting(this.containerEl).setName("Focused field in TaskNotes")
+				.setDesc("Adds the boolean field focused with no default. This enables manual task focusing. Only TaskNotes field registration changes; existing notes and form layouts are preserved.")
+				.addButton(button => {
+					if (!focusConfigured) button.setCta();
+					button.setButtonText(focusConfigured ? "Focused field configured" : "Configure focused field").setDisabled(focusConfigured || this.configuring).onClick(async () => {
+						if (this.configuring || focusConfigured) return;
+						this.configuring = true; button.setDisabled(true);
+						try { new Notice(await this.deps.configureFocused!()); }
+						catch { new Notice("Couldn't configure the focused field. Check TaskNotes settings and retry."); }
+						finally { this.configuring = false; if (generation === this.generation) this.display(); }
+					});
+				});
 		}
 		const completed = statuses.filter(status => status.isCompleted === true);
 		const preference = this.deps.getSettings().completionStatus;
