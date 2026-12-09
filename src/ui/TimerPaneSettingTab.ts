@@ -1,5 +1,6 @@
 import { showCountdownNotification } from "./countdownNotification";
 import { fieldStatus } from "../model/stagedField";
+import { focusFieldStatus } from "../model/focusing";
 import { Notice, Platform, PluginSettingTab, Setting, type App, type Plugin } from "obsidian";
 import { countdownDelivery, resolveCompletionStatus, type CountdownNotification, type TimerPaneSettings } from "../settings";
 import type { TaskNotesGateway } from "../tasknotes/TaskNotesBridge";
@@ -10,7 +11,7 @@ export interface TimerPaneSettingDeps {
 	gateway: Pick<TaskNotesGateway, "statuses" | "userFields">;
 	getSettings: () => TimerPaneSettings;
 	saveSettings: (settings: TimerPaneSettings) => Promise<void>;
-	configureStaged: () => Promise<string>;
+	configureTaskNotes: () => Promise<string>;
 	ready: () => Promise<void>;
 }
 
@@ -30,27 +31,32 @@ export class TimerPaneSettingTab extends PluginSettingTab {
 		try { await this.deps.ready(); statuses = await this.deps.gateway.statuses(); }
 		catch { unavailable = true; }
 		let configured = false;
+		let focusConfigured = false;
 		try {
-			const field = fieldStatus(await this.deps.gateway.userFields());
+			const fields = await this.deps.gateway.userFields();
+			const field = fieldStatus(fields);
 			configured = field.kind === "ok" && !field.hasDefault;
+			const focusField = focusFieldStatus(fields);
+			focusConfigured = focusField.kind === "ok" && !focusField.hasDefault;
 		} catch { /* Keep setup available when the catalog cannot be read. */ }
 		if (generation !== this.generation) return;
+		const allConfigured = configured && focusConfigured;
 		const setup = new Setting(this.containerEl)
-			.setName("Staged field in TaskNotes")
-			.setDesc("Adds a custom date field with the key staged and no default to the TaskNotes settings for this vault. Only the field registration is saved. Existing notes, field definitions, and task form layouts are preserved.")
+			.setName("TaskNotes setup")
+			.setDesc("Registers two custom fields in TaskNotes: staged (date), which records when a task is staged, and focused (boolean), which marks tasks selected for focused work. Both have no default value. Existing notes, field definitions, and task form layouts are preserved.")
 			.addButton(button => {
-				if (!configured) button.setCta();
-				button.setButtonText("Configure staged field").setDisabled(configured || this.configuring).onClick(async () => {
-					if (configured || this.configuring) return;
+				if (!allConfigured) button.setCta();
+				button.setButtonText(allConfigured ? "TaskNotes configured" : "Configure TaskNotes").setDisabled(allConfigured || this.configuring).onClick(async () => {
+					if (allConfigured || this.configuring) return;
 					this.configuring = true;
 					button.setDisabled(true);
-					try { new Notice(await this.deps.configureStaged()); }
-					catch { new Notice("Couldn't finish staged field setup. Check TaskNotes settings and try again."); }
+					try { new Notice(await this.deps.configureTaskNotes()); }
+					catch { new Notice("Couldn't finish TaskNotes setup. Check TaskNotes settings and try again."); }
 					finally { this.configuring = false; if (generation === this.generation) this.display(); }
 				});
 			});
-		if (configured) {
-			setup.descEl.createDiv({ cls: "tntp-settings-success", text: "TaskNotes is appropriately configured for staging." });
+		if (allConfigured) {
+			setup.descEl.createDiv({ cls: "tntp-settings-success", text: "TaskNotes is configured for staging and focusing." });
 		}
 		const completed = statuses.filter(status => status.isCompleted === true);
 		const preference = this.deps.getSettings().completionStatus;
@@ -77,13 +83,13 @@ export class TimerPaneSettingTab extends PluginSettingTab {
 		let duration = formatCountdown(this.deps.getSettings().defaultCountdownMs ?? DEFAULT_COUNTDOWN_MS);
 		new Setting(this.containerEl)
 			.setName("Default countdown duration")
-			.setDesc("Initial value when you select countdown on a task card. Enter mm:ss or hh:mm:ss.")
+			.setDesc("Initial value when you select countdown on a task card. Enter minutes (for example, 70), mm:ss (70:00), or hh:mm:ss (1:10:00).")
 			.addText(input => input.setValue(duration).onChange(value => { duration = value; }))
 			.addButton(button => button.setButtonText("Save duration").onClick(() => {
 				if (generation !== this.generation) return;
 				const ms = parseCountdown(duration);
 				if (ms === null) {
-					new Notice("Enter a positive countdown duration in mm:ss or hh:mm:ss.");
+					new Notice("Enter a positive countdown duration in minutes, mm:ss, or hh:mm:ss.");
 					return;
 				}
 				return this.savePatch(button, generation, { defaultCountdownMs: ms }, "Couldn't save the default countdown duration. Try again.");

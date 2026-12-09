@@ -74,15 +74,15 @@ test("a batch picker passes its insertion anchor for every chosen task", async (
 	modal.onClose();
 });
 
-test("Stage selection keeps the native public modal path open and preserves its newest query", async () => {
+test.each([false, true])("Stage selection keeps the picker open and saves the requested focus (%s)", async focused => {
  const gateway = createFakeGateway(); let current = { ...task, staged: null as string | null };
  gateway.listTasks = () => Promise.resolve([current]); gateway.getTask = () => Promise.resolve(current);
- gateway.setUserFields([{ id: "s", key: "staged", type: "date", displayName: "Staged" }]);
+ gateway.setUserFields([{ id: "s", key: "staged", type: "date", displayName: "Staged" }, { id: "f", key: "focused", type: "boolean", displayName: "Focused" }]);
  const original = gateway.updateTask.bind(gateway); gateway.updateTask = async (path, patch, context) => { await original(path, patch, context); current = { ...current, staged: patch.staged as string }; };
  const staging = new StagingStore({ gateway, log: vi.fn(), schedule: () => () => undefined, now: () => new Date(2026, 10, 14, 12).getTime() });
  const controller = new StagingController({ gateway, staging, store: { refreshNow: () => Promise.resolve() }, queue: new WriteQueue(), timerBusy: () => false, getSettings: () => ({ completionStatus: null }), settingsReady: () => Promise.resolve(), now: () => new Date(2026, 10, 14, 12).getTime(), newCorrelationId: () => "test", log: vi.fn() });
  const closed = vi.fn(); const start = vi.fn();
- const modal = new TaskPickerModal({} as App, { mode: "stage", gateway, controller, onClose: closed });
+ const modal = new TaskPickerModal({} as App, { mode: "stage", gateway, controller, focused, onClose: closed });
  modal.onOpen(); await flush(); modal.inputEl.value = "Task";
  modal.selectSuggestion(task, {} as KeyboardEvent);
  for (let i = 0; i < 12; i++) await flush();
@@ -90,7 +90,7 @@ test("Stage selection keeps the native public modal path open and preserves its 
  expect(modal.inputEl.value).toBe("Task");
  expect(modal.getSuggestions("")).toEqual([]);
  expect(start).not.toHaveBeenCalled();
- expect(gateway.updateCalls[0]?.patch).toEqual({ staged: "2026-11-14" });
+ expect(gateway.updateCalls[0]?.patch).toEqual({ staged: "2026-11-14", focused: focused || null });
  expect(staging.getSnapshot().items.map(item => item.taskPath)).toEqual(["Task.md"]);
  expect(gateway.startCalls).toEqual([]); expect(host.notices).toBe(0);
  expect((modal.inputEl as unknown as Element).focusCalls).toBe(1);
@@ -241,7 +241,7 @@ function elements(root: Element): Element[] { return [root, ...root.children.fla
 function input(modal: TaskPickerModal, query: string): void {
  modal.inputEl.value = query; (modal.inputEl as unknown as Element).listeners.get("input")?.({} as MouseEvent);
 }
-function inlineSetup(mode: "stage" | "add" = "stage") {
+function inlineSetup(mode: "stage" | "add" = "stage", focused = false) {
  const gateway = createFakeGateway(); gateway.listTasks = () => Promise.resolve([]);
  gateway.inlineCreationAvailability = () => ({ available: true, reason: "" });
  gateway.parseTask = vi.fn((text: string) => Promise.resolve({ title: text }));
@@ -251,7 +251,7 @@ function inlineSetup(mode: "stage" | "add" = "stage") {
  const stage = vi.fn(() => Promise.resolve({ kind: "staged" as const }));
  const add = vi.fn(() => Promise.resolve({ kind: "added-and-saved" as const })); const closed = vi.fn();
  const modal = mode === "stage"
-  ? new TaskPickerModal({} as App, { mode, gateway, creation, controller: { stage, isBusy: () => false }, onClose: closed })
+  ? new TaskPickerModal({} as App, { mode, gateway, creation, controller: { stage, isBusy: () => false }, focused, onClose: closed })
   : new TaskPickerModal({} as App, { mode, gateway, creation, controller: { add, isBusy: () => false, availability: () => ({ available: true, reason: "" }) }, onClose: closed });
  modal.onOpen(); return { gateway, coordinator, modal, stage, add, closed };
 }
@@ -260,13 +260,13 @@ function shiftEnter(modal: TaskPickerModal, properties: Partial<KeyboardEvent> =
  (modal as unknown as { shortcuts: Map<string, (event: KeyboardEvent) => unknown> }).shortcuts.get("Shift+Enter")!({ isComposing: false, repeat: false, ...properties } as KeyboardEvent);
 }
 
-test("Shift+Enter flushes the query debounce and creates once even with an existing result", async () => {
- vi.useFakeTimers(); const { modal, gateway, coordinator, stage } = inlineSetup(); await flush();
+test.each([false, true])("Shift+Enter creates once and passes the requested focus (%s) to staging", async focused => {
+ vi.useFakeTimers(); const { modal, gateway, coordinator, stage } = inlineSetup("stage", focused); await flush();
  input(modal, "New note"); shiftEnter(modal); shiftEnter(modal);
  for (let i = 0; i < 16; i++) await flush();
  expect(gateway.parseTask).toHaveBeenCalledExactlyOnceWith("New note");
  expect(gateway.createTask).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ title: "New note" }), expect.anything());
- expect(stage).toHaveBeenCalledTimes(1);
+ expect(stage).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ taskPath: task.path, focused }), expect.any(Function));
  modal.onClose(); coordinator.dispose(); vi.useRealTimers();
 });
 

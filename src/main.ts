@@ -1,5 +1,7 @@
 import { showCountdownNotification } from "./ui/countdownNotification";
-import { configureStagedField } from "./tasknotes/configureStagedField";
+import { configureStagedField, configureFocusedField } from "./tasknotes/configureStagedField";
+import { isStageReserved } from "./model/staging";
+import { isFocused, loadFocusedFilter } from "./model/focusing";
 import { Notice, Plugin, TFile } from "obsidian";
 import { PauseStore } from "./state/PauseStore";
 import { CardOrderStore } from "./state/CardOrderStore";
@@ -40,6 +42,7 @@ declare module "obsidian" {
 export default class TaskNotesTimerPanePlugin extends Plugin {
 	private idleCards: IdleCardStore | null = null;
 	private dataReadable = false;
+	private stagedFocusedOnly = false;
  private completions: CompletionStore | null = null;
 	private paneSettings: TimerPaneSettings = { ...DEFAULT_SETTINGS };
 	private settingsReady: Promise<void> = Promise.resolve();
@@ -68,6 +71,7 @@ export default class TaskNotesTimerPanePlugin extends Plugin {
 			const stagedOrder = this.stagedOrder?.serialize() ?? [];
 			await this.saveData({
 				...this.extras,
+				...(this.stagedFocusedOnly ? { stagedFocusedOnly: true } : {}),
 				...this.idleCards?.serialize(),
     ...this.completions?.serialize(),
 				completionStatus: written.completionStatus,
@@ -146,15 +150,36 @@ export default class TaskNotesTimerPanePlugin extends Plugin {
 		// TaskNotes exposes its Note actions submenu through Obsidian's file-menu event.
 		this.registerEvent(this.app.workspace.on("file-menu", (menu, file, source) => {
 			if (source !== "tasknotes-context-menu" || !(file instanceof TFile)) return;
+
+			const snapshot = staging.getSnapshot();
+			const task = staging.getCachedTask(file.path) ?? snapshot.items.find(item => item.taskPath === file.path)?.task;
+			const stagedTask = task && isStageReserved(task) ? task : undefined;
+			const focused = !!stagedTask && isFocused(stagedTask);
+			const disabled = !bridge.stagingAvailability().available || stagingController.isBusy() || controller.isBusy();
+			const target = { taskPath: file.path, title: file.basename };
 			menu.addItem(item => item
-				.setTitle("Stage task")
-				.setIcon("list-plus")
-				.setDisabled(!bridge.stagingAvailability().available || stagingController.isBusy() || controller.isBusy())
+				.setTitle(stagedTask ? "Unstage task" : "Stage task")
+				.setIcon(stagedTask ? "list-minus" : "list-plus")
+				.setDisabled(disabled)
 				.onClick(async () => {
-					const result = await stagingController.stage({ taskPath: file.path, title: file.basename });
+					const result = stagedTask ? await stagingController.unstage(target) : await stagingController.stage(target);
 					if (result.warning) notify(result.warning);
 					else if (result.message) notify(result.message);
 					else if (result.kind === "already-staged") notify("This task is already staged.");
+				}));
+			menu.addItem(item => item
+				.setTitle(!stagedTask ? "Stage & focus task" : focused ? "Unfocus task" : "Focus task")
+				.setIcon(focused ? "eye-off" : "eye")
+				.setDisabled(disabled || !snapshot.canFocus)
+				.onClick(async () => {
+					if (stagedTask) await stagingController.setFocused(target, !focused);
+					else {
+						// Both fields are written together after the controller validates setup and task status.
+						const result = await stagingController.stage({ ...target, focused: true });
+						if (result.warning) notify(result.warning);
+						else if (result.message) notify(result.message);
+						else if (result.kind === "already-staged") notify("This task is already staged. Reopen the menu to focus it.");
+					}
 				}));
 		}));
   const completion = new CompletionController({ gateway: bridge, queue, timer: controller, notify, log, newCorrelationId,
@@ -175,12 +200,19 @@ export default class TaskNotesTimerPanePlugin extends Plugin {
 		});
 
 		// Registered synchronously so Obsidian can restore a saved pane leaf (PANE-03).
-		this.registerView(VIEW_TYPE_TIMER_PANE, (leaf) => new TimerPaneView(leaf, { gateway: bridge, store, controller, countdown: controller, completion, completions, cardOrder, stagedOrder, staging, stagingController, idleCards, taskCreation }));
+		this.registerView(VIEW_TYPE_TIMER_PANE, (leaf) => new TimerPaneView(leaf, { gateway: bridge, store, controller, countdown: controller, completion, completions, cardOrder, stagedOrder, staging, stagingController, idleCards, taskCreation,
+			focusFilter: {
+				load: async () => { await this.settingsReady; return this.stagedFocusedOnly; },
+				save: async focusedOnly => { await this.settingsReady; this.stagedFocusedOnly = focusedOnly; await this.persistAll(); },
+			},
+		}));
 		this.settingsReady = this.loadData().then((data: unknown) => {
 			this.dataReadable = true;
+			this.stagedFocusedOnly = loadFocusedFilter(data);
 			this.paneSettings = loadSettings(data);
 			this.fileSettings = { ...this.paneSettings };
 			this.extras = extrasOf(data);
+			delete this.extras.stagedFocusedOnly;
    completions.load(data);
 			pauses.load(loadPauseRecords(data));
 			cardOrder.load(loadCardOrder(data));
@@ -190,10 +222,13 @@ export default class TaskNotesTimerPanePlugin extends Plugin {
 		this.addSettingTab(new TimerPaneSettingTab(this.app, this, {
 			gateway: bridge,
 			getSettings: () => this.paneSettings,
-			configureStaged: async () => {
-				const message = await configureStagedField(this.app.plugins?.getPlugin(TASKNOTES_PLUGIN_ID));
-				await staging.refreshNow();
-				return message;
+			configureTaskNotes: async () => {
+				const taskNotes = this.app.plugins?.getPlugin(TASKNOTES_PLUGIN_ID);
+				try {
+					const stagedMessage = await configureStagedField(taskNotes);
+					const focusedMessage = await configureFocusedField(taskNotes);
+					return `${stagedMessage} ${focusedMessage}`;
+				} finally { await staging.refreshNow(); }
 			},
 			ready: () => this.settingsReady,
 			saveSettings: async settings => {

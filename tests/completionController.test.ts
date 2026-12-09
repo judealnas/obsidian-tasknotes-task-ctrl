@@ -195,3 +195,11 @@ test("failure between inherited staged clears retries cleanup without another co
  expect(await c.completion.complete({ sourcePath: path, title: "Daily" })).toBe("completed");
  expect(c.tn.completeCalls).toHaveLength(1); expect(c.tn.toggleCalls).toHaveLength(0);
 });
+
+test("completion clears focus together with staging when the Boolean field is registered", async () => {
+ const c = await setup(false);
+ c.tn.setUserFields([{ id: "s", key: "staged", displayName: "Staged", type: "date" }, { id: "f", key: "focused", displayName: "Focused", type: "boolean" }]);
+ c.tn.setTasks([{ path, title: "Ordinary", status: "open", archived: false, staged: "2026-11-14", focused: true } as Parameters<typeof c.tn.setTasks>[0][number]]);
+ expect(await c.completion.complete({ sourcePath: path, title: "Ordinary" })).toBe("completed");
+ expect(c.tn.updateCalls).toEqual([expect.objectContaining({ path, patch: { staged: null, focused: null } })]);
+});

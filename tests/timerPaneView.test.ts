@@ -101,8 +101,28 @@ test("the tab row plus opens the staging picker", async () => {
 	await s.view.onOpen(); await s.staging.refreshNow(); await flush();
 	event(s.root.querySelectorAll(".tntp-tabs__tab")[0]!, "click");
 	event(s.root.querySelector(".tntp-start")!, "click");
-	expect(pickerHost.instances[pickerHost.instances.length - 1]!.options).toMatchObject({ mode: "stage", beforePath: null });
+	expect(pickerHost.instances[pickerHost.instances.length - 1]!.options).toMatchObject({ mode: "stage", beforePath: null, focused: false });
 	s.busy(true); expect(s.root.querySelector(".tntp-start")!.disabled).toBe(true);
+	await s.view.onClose(); s.view.unload();
+});
+
+test("the Focused plus requires focus setup and opens a stage-and-focus picker", async () => {
+	const s = setup([], undefined, true);
+	const stagedField = { id: "s", key: "staged", displayName: "Staged", type: "date" };
+	s.gateway.setUserFields([stagedField]);
+	await s.view.onOpen(); await s.staging.refreshNow(); await flush();
+	event(s.root.querySelectorAll(".tntp-tabs__tab")[0]!, "click");
+	event(s.root.querySelector(".tntp-focus-filter")!.querySelectorAll("button")[1]!, "click");
+	const plus = s.root.querySelector(".tntp-start")!;
+	expect(plus.disabled).toBe(true);
+	event(plus, "click");
+	expect(pickerHost.instances).toHaveLength(0);
+
+	s.gateway.setUserFields([stagedField, { id: "f", key: "focused", displayName: "Focused", type: "boolean" }]);
+	await s.staging.refreshNow(); await flush();
+	expect(plus.disabled).toBe(false);
+	event(plus, "click");
+	expect(pickerHost.instances[0]!.options).toMatchObject({ mode: "stage", focused: true });
 	await s.view.onClose(); s.view.unload();
 });
 
@@ -168,10 +188,17 @@ test("staged subtask cards nest separately from their native relationship links"
 
  const parentToggle = parentCard!.querySelector(".tntp-group-toggle")!;
  const childToggle = childCard!.querySelector(".tntp-group-toggle")!;
+ const detailsToggle = parentCard!.querySelector(".tntp-details-toggle")!;
+ expect(parentToggle.getAttribute("aria-label")).toBe("Staged subtask cards for Workshop");
+ expect(detailsToggle.getAttribute("aria-label")).toBe("Show details");
+ event(detailsToggle, "click");
+ expect(detailsToggle.getAttribute("aria-expanded")).toBe("true");
+ expect(childCard!.hidden).toBe(false);
  event(childToggle, "click");
  expect(grandchildCard!.hidden).toBe(true);
  event(parentToggle, "click");
  expect(childCard!.hidden).toBe(true);
+ expect(detailsToggle.getAttribute("aria-expanded")).toBe("true");
  expect(parentCard!.querySelector(".tntp-relationships__subtasks")!.querySelector(".tntp-relationships__list")!.textContent).toContain("Exercises");
  event(parentToggle, "click");
  expect(childCard!.hidden).toBe(false);
@@ -723,4 +750,180 @@ test("unreadable Pomodoro ownership is scoped to Timers and survives both tab se
 	}
 	s.gateway.setState({ kind: "missing" }); expect(s.root.querySelector(".tntp-pane")!.classes.has("tntp-pane--pomodoro-unknown")).toBe(false);
 	await s.view.onClose(); s.view.unload();
+});
+
+test("focus filter preserves the full list order and promotes a focused child without its parent", async () => {
+ const s = setup([timer()], undefined, true);
+ const tasks = [
+  { path: "Parent.md", title: "Parent", status: "open", archived: false, staged: "2026-11-12" },
+  { path: "Child.md", title: "Child", status: "open", archived: false, staged: "2026-11-12", focused: true },
+  { path: "A.md", title: "Running unfocused", status: "open", archived: false, staged: "2026-11-12" },
+ ];
+ s.gateway.listTasks = async () => tasks;
+ s.gateway.parents = async path => path === "Child.md" ? [tasks[0]!] : [];
+ s.gateway.subtasks = async path => path === "Parent.md" ? [tasks[1]!] : [];
+ s.gateway.setUserFields([{ id: "s", key: "staged", displayName: "Staged", type: "date" }, { id: "f", key: "focused", displayName: "Focused", type: "boolean" }]);
+ await s.view.onOpen(); await s.staging.refreshNow(); await flush();
+ await s.view.setState({ tab: "staged" }, { history: false }); await flush();
+ const panel = s.root.querySelector(".tntp-panel--staged")!;
+ const filter = s.root.querySelector(".tntp-focus-filter")!;
+ const initialOrder = s.stagedOrder.get();
+ expect(panel.querySelectorAll(".tntp-card--compact")).toHaveLength(2);
+ expect(panel.querySelectorAll(".tntp-card--focused")).toHaveLength(1);
+ expect(panel.querySelectorAll(".tntp-compact-timer").filter(indicator => !indicator.hidden).map(indicator => indicator.textContent)).toEqual(["Running"]);
+ event(filter.querySelectorAll("button")[1]!, "click"); await flush();
+ expect(panel.querySelectorAll(".tntp-card")).toHaveLength(1);
+ expect(panel.querySelector(".tntp-title")!.textContent).toContain("Child");
+ expect(panel.querySelector(".tntp-card")!.hidden).toBe(false);
+ expect(s.stagedOrder.get()).toEqual(initialOrder);
+ expect(s.view.getState()).toMatchObject({ focusedOnly: true });
+ const saved = s.view.getState();
+ event(filter.querySelectorAll("button")[0]!, "click"); await flush();
+ expect(panel.querySelectorAll(".tntp-card")).toHaveLength(3);
+ await s.view.setState(saved, { history: false }); await flush();
+ expect(panel.querySelectorAll(".tntp-card")).toHaveLength(1);
+ await s.view.onClose(); s.view.unload();
+});
+
+test("new panes load the saved focus filter and explicit changes persist", async () => {
+ const s = setup([], undefined, true);
+ let saved = true;
+ const save = vi.fn(async (value: boolean) => { saved = value; });
+ const base = (s.view as unknown as { services: TimerPaneServices }).services;
+ const makeView = () => new TimerPaneView({} as WorkspaceLeaf, { ...base, focusFilter: { load: async () => saved, save } });
+ const first = makeView(); await first.onOpen(); await flush();
+ expect(first.getState().focusedOnly).toBe(true);
+ const root = first.contentEl as unknown as Element;
+ event(root.querySelector(".tntp-focus-filter")!.querySelectorAll("button")[0]!, "click");
+ await flush(); expect(save).toHaveBeenCalledWith(false);
+ await first.onClose(); first.unload();
+ const second = makeView(); await second.onOpen(); await flush();
+ expect(second.getState().focusedOnly).toBe(false);
+ await second.onClose(); second.unload(); s.view.unload();
+});
+
+async function setupStagedDetails(focused = false, configureFocus = true) {
+ const s = setup([], undefined, true);
+ const task = { path: "Tasks/Task.md", title: "Task", status: "open", archived: false, staged: "2026-11-12", focused };
+ s.gateway.listTasks = async () => [task];
+ s.gateway.getTask = async () => ({ ...task });
+ const updateTask = s.gateway.updateTask.bind(s.gateway);
+ s.gateway.updateTask = async (path, patch, context) => {
+  await updateTask(path, patch, context);
+  Object.assign(task, patch);
+ };
+ s.gateway.setUserFields([
+  { id: "s", key: "staged", displayName: "Staged", type: "date" },
+  ...(configureFocus ? [{ id: "f", key: "focused", displayName: "Focused", type: "boolean" }] : []),
+ ]);
+ await s.view.onOpen(); await s.staging.refreshNow(); await flush();
+ await s.view.setState({ tab: "staged" }, { history: false });
+ const card = () => s.root.querySelector(".tntp-panel--staged")!.querySelector(".tntp-card");
+ const filter = (index: number) => s.root.querySelector(".tntp-focus-filter")!.querySelectorAll("button")[index]!;
+ const details = () => card()!.querySelector(".tntp-details-toggle")!;
+ const eye = () => card()!.querySelector(".tntp-focus")!;
+ return { ...s, task, card, filter, details, eye };
+}
+
+test("details work without focus setup and survive refresh, clock ticks, and filter roundtrips", async () => {
+ const s = await setupStagedDetails(false, false);
+ const firstCard = s.card();
+ expect(s.eye().disabled).toBe(true);
+ expect(s.details().textContent).toBe("▸");
+ expect(s.details().getAttribute("aria-expanded")).toBe("false");
+ event(s.details(), "click");
+ expect(s.details().textContent).toBe("▾");
+ expect(s.details().getAttribute("aria-label")).toBe("Hide details");
+ expect(s.card()!.classes.has("tntp-card--compact")).toBe(false);
+ expect(s.card()!.classes.has("tntp-card--focused")).toBe(false);
+ await s.staging.refreshNow(); await vi.advanceTimersByTimeAsync(3000);
+ expect(s.details().getAttribute("aria-expanded")).toBe("true");
+ event(s.filter(1), "click");
+ expect(s.card()).toBeNull();
+ event(s.filter(0), "click");
+ expect(s.card()).not.toBe(firstCard);
+ expect(s.details().getAttribute("aria-expanded")).toBe("true");
+ expect(s.gateway.updateCalls).toHaveLength(0);
+ await s.view.onClose(); s.view.unload();
+});
+
+test("focus expands a card, a compact focused card stays in Focused, and unfocus compacts it", async () => {
+ const s = await setupStagedDetails();
+ event(s.eye(), "click");
+ await vi.waitFor(() => expect(s.eye().getAttribute("aria-label")).toBe("Unfocus task"));
+ expect(s.details().getAttribute("aria-expanded")).toBe("true");
+ event(s.details(), "click");
+ event(s.filter(1), "click");
+ expect(s.details().getAttribute("aria-expanded")).toBe("false");
+ expect(s.card()!.classes.has("tntp-card--focused")).toBe(true);
+ expect(s.task.focused).toBe(true);
+ event(s.details(), "click");
+ event(s.eye(), "click");
+ await vi.waitFor(() => expect(s.card()).toBeNull());
+ event(s.filter(0), "click");
+ expect(s.details().getAttribute("aria-expanded")).toBe("false");
+ expect(s.gateway.updateCalls.map(call => call.patch)).toEqual([{ focused: true }, { focused: false }]);
+ await s.view.onClose(); s.view.unload();
+});
+
+test("external focus changes clear a manual expansion even across a hidden card", async () => {
+ const s = await setupStagedDetails();
+ event(s.details(), "click");
+ event(s.filter(1), "click");
+ expect(s.card()).toBeNull();
+ s.task.focused = true;
+ await s.staging.refreshNow();
+ expect(s.details().getAttribute("aria-expanded")).toBe("true");
+ s.task.focused = false;
+ await s.staging.refreshNow();
+ expect(s.card()).toBeNull();
+ event(s.filter(0), "click");
+ expect(s.details().getAttribute("aria-expanded")).toBe("false");
+ expect(s.gateway.updateCalls).toHaveLength(0);
+ await s.view.onClose(); s.view.unload();
+});
+
+test("pane reopen restores the focused default after a manual compaction", async () => {
+ const s = await setupStagedDetails(true);
+ event(s.details(), "click");
+ expect(s.details().getAttribute("aria-expanded")).toBe("false");
+ await s.view.onClose(); await s.view.onOpen(); await flush();
+ expect(s.details().getAttribute("aria-expanded")).toBe("true");
+ expect(s.gateway.updateCalls).toHaveLength(0);
+ await s.view.onClose(); s.view.unload();
+});
+
+test("manual details follow a normalized rename and reset after unstaging", async () => {
+ const s = await setupStagedDetails();
+ event(s.details(), "click");
+ s.staging.renamePath("./Tasks\\", "Renamed");
+ expect(s.details().getAttribute("aria-expanded")).toBe("true");
+ s.task.path = "Renamed/Task.md";
+ await s.staging.refreshNow();
+ expect(s.details().getAttribute("aria-expanded")).toBe("true");
+ s.staging.removeItem(s.task.path);
+ expect(s.card()).toBeNull();
+ await s.staging.refreshNow();
+ expect(s.details().getAttribute("aria-expanded")).toBe("false");
+ await s.view.onClose(); s.view.unload();
+});
+
+test("custom completed statuses and archived tasks hide focus, and reopening restores it without writes", async () => {
+ const s = await setupStagedDetails(true);
+ s.gateway.statuses = async () => [{ value: "closed-custom", isCompleted: true }, { value: "done", isCompleted: false }];
+ event(s.filter(1), "click");
+ expect(s.card()!.classes.has("tntp-card--focused")).toBe(true);
+ s.task.status = "closed-custom";
+ await s.staging.refreshNow();
+ expect(s.card()).toBeNull();
+ s.task.status = "done";
+ await s.staging.refreshNow();
+ expect(s.card()!.classes.has("tntp-card--focused")).toBe(true);
+ expect(s.details().getAttribute("aria-expanded")).toBe("true");
+ s.task.archived = true;
+ await s.staging.refreshNow();
+ expect(s.card()).toBeNull();
+ expect(s.task).toMatchObject({ staged: "2026-11-12", focused: true });
+ expect(s.gateway.updateCalls).toHaveLength(0);
+ await s.view.onClose(); s.view.unload();
 });

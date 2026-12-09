@@ -14,7 +14,7 @@ export interface IdleTaskCard {
 	displayKey: string;
 	task?: TaskInfo;
 }
-export type TaskCardModel = (OpenTimer | IdleTaskCard) & { stagedMetadata?: string; stagedCard?: boolean; pendingCard?: boolean };
+export type TaskCardModel = (OpenTimer | IdleTaskCard) & { stagedMetadata?: string; stagedCard?: boolean; pendingCard?: boolean; focused?: boolean; canFocus?: boolean; detailsExpanded?: boolean };
 function cardKey(model: TaskCardModel): string { return model.state === "idle" ? model.taskPath : model.sessionKey; }
 
 export interface TaskCardOptions {
@@ -26,6 +26,8 @@ export interface TaskCardOptions {
  completion?: TimerPaneServices["completion"];
  isBusy?: () => boolean;
  unstage?: (target: { taskPath: string; title: string }) => Promise<unknown>;
+ setFocused?: (target: { taskPath: string; title: string }, focused: boolean) => Promise<unknown>;
+ onDetailsToggle?: (task: TaskCardModel, expanded: boolean) => void;
  removeIdle?: (path: string) => Promise<void>;
  startIdle?: (path: string, title: string, countdownMs?: number) => Promise<void>;
  countdown?: TimerPaneServices["countdown"];
@@ -63,6 +65,9 @@ interface CardElements {
 	stopLabel: HTMLElement;
 	complete: HTMLButtonElement;
 	unstage: HTMLButtonElement;
+	focus?: HTMLButtonElement;
+	detailsToggle?: HTMLButtonElement;
+	timerIndicator?: HTMLElement;
 	disclosure?: HTMLButtonElement;
 	treeGuides?: HTMLElement;
 }
@@ -153,6 +158,31 @@ export class TaskCard extends Component {
   setTextIfChanged(card.metadata, [timer.stagedMetadata, formatContexts(timer.task?.contexts)].filter(Boolean).join(" · "));
   card.card.toggleClass("tntp-card--idle", timer.state === "idle");
   card.card.toggleClass("tntp-card--staged", !!timer.stagedCard);
+  card.card.toggleClass("tntp-card--compact", !!timer.stagedCard && !timer.detailsExpanded);
+  card.card.toggleClass("tntp-card--focused", !!timer.stagedCard && !!timer.focused);
+  if (card.detailsToggle && card.detailsToggle.getAttribute("aria-expanded") !== String(!!timer.detailsExpanded)) {
+   const expanded = !!timer.detailsExpanded;
+   const label = expanded ? "Hide details" : "Show details";
+   card.detailsToggle.setText(expanded ? "▾" : "▸");
+   card.detailsToggle.setAttribute("aria-expanded", String(expanded));
+   card.detailsToggle.setAttribute("aria-label", label);
+   setTooltip(card.detailsToggle, label);
+  }
+  if (card.focus) {
+   const label = timer.focused ? "Unfocus task" : "Focus task";
+   card.focus.disabled = this.isBusy() || !timer.canFocus || !this.options.setFocused;
+   setTooltip(card.focus, !timer.canFocus ? "Configure the focused field in Task Control settings" : label);
+   card.focus.setAttribute("aria-label", label);
+   if (card.focus.getAttribute("data-focused") !== String(!!timer.focused)) {
+    card.focus.setAttribute("data-focused", String(!!timer.focused));
+    setIcon(card.focus, timer.focused ? "eye-off" : "eye");
+   }
+   setTooltip(card.handle, ["Drag to reorder, or use Up and Down arrow keys", timer.stagedMetadata ? `Staged ${timer.stagedMetadata}` : ""].filter(Boolean).join(". "));
+  }
+  if (card.timerIndicator) {
+   card.timerIndicator.hidden = timer.state === "idle";
+   setTextIfChanged(card.timerIndicator, timer.state === "running" ? "Running" : timer.state === "paused" ? "Paused" : "");
+  }
   card.card.toggleClass("tntp-card--pending", !!timer.pendingCard);
   this.updateCountdown(card);
   this.updatePauseResume(card);
@@ -229,6 +259,19 @@ export class TaskCard extends Component {
 		}
 		const titleOwner = new TaskTitle(titleRow, timer, { app: this.app, gateway: this.options.gateway });
 		const title = titleOwner.title; const titleLabel = titleOwner.titleLabel;
+		const detailsToggle = timer.stagedCard ? titleRow.createEl("button", { cls: "tntp-details-toggle", attr: { type: "button" } }) : undefined;
+		detailsToggle?.addEventListener("click", () => {
+			if (this.disposed) return;
+			const task = this.elements.timer;
+			this.options.onDetailsToggle?.(task, !task.detailsExpanded);
+		});
+		const timerIndicator = timer.stagedCard ? card.createSpan({ cls: "tntp-compact-timer" }) : undefined;
+		const focus = timer.stagedCard ? card.createEl("button", { cls: "tntp-focus", attr: { type: "button", "aria-label": "Focus task" } }) : undefined;
+		focus?.addEventListener("click", () => {
+			if (this.disposed || focus.disabled || this.isBusy()) return;
+			const { taskPath, title, focused } = this.elements.timer;
+			void this.options.setFocused?.({ taskPath, title }, !focused);
+		});
 		const metadata = card.createDiv({ cls: ["tntp-label", "tntp-staged-metadata"] });
   const relationships = new CardRelationshipView(card, {
    app: this.app, gateway: this.options.gateway, source: this.options.relationships,
@@ -248,7 +291,7 @@ export class TaskCard extends Component {
 		if (countdownService) {
 			const input = session.createEl("input", {
 				cls: "tntp-countdown-input",
-				attr: { type: "text", "aria-label": "Countdown duration (mm:ss or hh:mm:ss)", maxlength: "9", spellcheck: "false" },
+				attr: { type: "text", "aria-label": "Countdown duration (minutes, mm:ss, or hh:mm:ss)", maxlength: "9", spellcheck: "false" },
 			});
 			const mode = stats.createDiv({ cls: "tntp-timer-mode", attr: { role: "group", "aria-label": "Timer mode" } });
 			const stopwatch = mode.createEl("button", { attr: { type: "button" } });
@@ -297,7 +340,7 @@ export class TaskCard extends Component {
 				if (duration === null) {
 					countdown?.input.setAttribute("aria-invalid", "true");
 					countdown?.input.focus();
-					new Notice("Enter a positive countdown duration in mm:ss or hh:mm:ss.");
+					new Notice("Enter a positive countdown duration in minutes, mm:ss, or hh:mm:ss.");
 					return;
 				}
 				if (model.pendingCard) void this.options.startIdle?.(taskPath, title, duration);
@@ -353,6 +396,9 @@ export class TaskCard extends Component {
 			complete,
 			metadata,
 			unstage,
+			focus,
+			detailsToggle,
+			timerIndicator,
 			disclosure,
 			treeGuides,
 		};

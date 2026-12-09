@@ -19,8 +19,9 @@ function setup(preference: string | null = null) {
 	gateway.statuses = vi.fn(() => Promise.resolve(catalog));
 	let current: settings.TimerPaneSettings = { completionStatus: preference };
 	const saveSettings = vi.fn(async (next: settings.TimerPaneSettings) => { current = next; });
-	const tab = new TimerPaneSettingTab({} as App, {} as Plugin, { gateway, configureStaged: vi.fn(), getSettings: () => current, saveSettings, ready: () => Promise.resolve() });
-	return { gateway, saveSettings, tab, current: () => current };
+	const configureTaskNotes = vi.fn(async () => "Configured");
+	const tab = new TimerPaneSettingTab({} as App, {} as Plugin, { gateway, configureTaskNotes, getSettings: () => current, saveSettings, ready: () => Promise.resolve() });
+	return { gateway, saveSettings, configureTaskNotes, tab, current: () => current };
 }
 
 test.each(["granted", "denied"] as const)("enabling countdown desktop notifications when permission is %s", async permission => {
@@ -45,14 +46,14 @@ test.each(["granted", "denied"] as const)("enabling countdown desktop notificati
 });
 
 describe("completion settings", () => {
-	test("saves and reloads a custom countdown duration alongside the completion choice", async () => {
+	test.each(["70", "70:00", "1:10:00"])("saves and reloads countdown duration %s alongside the completion choice", async input => {
 		const ctx = setup("done-a");
 		ctx.tab.display(); await flush();
 		const countdown = host.settings.find(setting => setting.name === "Default countdown duration")!;
 		expect(countdown.text.value).toBe("45:00");
-		countdown.text.change("1:20:00");
+		countdown.text.change(input);
 		await countdown.button.click();
-		expect(settings.loadSettings(ctx.current())).toEqual({ completionStatus: "done-a", defaultCountdownMs: 4_800_000 });
+		expect(settings.loadSettings(ctx.current())).toEqual({ completionStatus: "done-a", defaultCountdownMs: 4_200_000 });
 	});
 	test("saved data has a narrow validating loader", () => {
 		expect(settings).toHaveProperty("loadSettings", expect.any(Function));
@@ -109,3 +110,18 @@ describe("completion settings", () => {
 	});
 });
 
+
+
+test("one setup button handles missing focus configuration and disables only when both fields are ready", async () => {
+ const ctx = setup();
+ const staged = { id: "s", key: "staged", displayName: "Staged", type: "date" };
+ ctx.gateway.setUserFields([staged]);
+ ctx.tab.display(); await flush();
+ const setupRow = host.settings.find(setting => setting.name === "TaskNotes setup")!;
+ expect(setupRow.button.disabled).toBe(false);
+ await setupRow.button.click(); await flush();
+ expect(ctx.configureTaskNotes).toHaveBeenCalledOnce();
+ ctx.gateway.setUserFields([staged, { id: "f", key: "focused", displayName: "Focused", type: "boolean" }]);
+ ctx.tab.display(); await flush();
+ expect(host.settings.find(setting => setting.name === "TaskNotes setup")!.button.disabled).toBe(true);
+});

@@ -6,6 +6,7 @@ import { globalIgnores, defineConfig } from "eslint/config";
 export default defineConfig(
 	globalIgnores([
 		".claude/worktrees/**",
+		".worktrees/**",
 		".planning/**",
 		".vault-switch/**",
 		"node_modules",

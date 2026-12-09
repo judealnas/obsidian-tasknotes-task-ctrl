@@ -82,9 +82,9 @@ export interface TaskNotesGateway {
 	 */
 	stagingAvailability(): { available: boolean; reason: string };
 	/**
-	 * Writes a patch through TaskNotes' own tasks.update (tasks.write), forwarding the
-	 * context. Refuses a customFrontmatter member, so the only unstage write is
-	 * {staged: null}. Resolves void: re-read the task instead of trusting TaskNotes' echo.
+	 * Writes registered staging/focus fields through TaskNotes' own tasks.update,
+	 * forwarding the context. Refuses customFrontmatter. Resolves void: re-read the
+	 * task instead of trusting TaskNotes' echo.
 	 */
 	updateTask(path: string, patch: TaskNotesTaskPatch, context: TaskNotesMutationContext): Promise<void>;
 	/**
@@ -446,7 +446,7 @@ export class TaskNotesBridge implements TaskNotesGateway {
 	}
 
 	async updateTask(path: string, patch: TaskNotesTaskPatch, context: TaskNotesMutationContext): Promise<void> {
-		// customFrontmatter writes unregistered keys (research F4); the only unstage write is {staged: null}.
+		// customFrontmatter bypasses field registration; staging/focus use registered fields.
 		if (Object.prototype.hasOwnProperty.call(patch, "customFrontmatter")) throw new Error("Staging writes use registered fields only");
 		const api = this.featureApi("tasks.write", "tasks.update", api => typeof api.tasks?.update === "function");
 		// Called as a method so TaskNotes keeps its receiver; the echoed TaskInfo is dropped (Pitfall 1).

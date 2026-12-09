@@ -25,7 +25,7 @@ interface PickerBase {
 export type TaskPickerOptions = PickerBase & (
  { mode: "start"; controller: Pick<TimerController, "start" | "isBusy"> } |
  { mode: "add"; controller: { add(task: TaskInfo, canWrite?: () => boolean): Promise<IdleAddOutcome>; isBusy(): boolean; availability(): { available: boolean; reason: string } } } |
- { mode: "stage"; controller: Pick<StagingController, "stage" | "isBusy">; beforePath?: string | null }
+ { mode: "stage"; controller: Pick<StagingController, "stage" | "isBusy">; beforePath?: string | null; focused?: boolean }
 );
 
 /** Local ranking, display-only rows and an explicit public-API creation preview. */
@@ -61,7 +61,8 @@ export class TaskPickerModal extends SuggestModal<TaskInfo> {
  constructor(app: App, private readonly options: TaskPickerOptions) {
   super(app);
   this.relationships = new TaskPickerRelationships(options.gateway.subtasks?.bind(options.gateway));
-  this.setPlaceholder(options.mode === "stage" ? "Choose tasks to stage" : "Choose a task to add");
+  if (options.mode === "stage") this.setPlaceholder(options.focused ? "Choose tasks to stage and focus" : "Choose tasks to stage");
+  else this.setPlaceholder("Choose a task to add");
   this.emptyStateText = "Loading tasks…";
   this.setInstructions([{ command: "↑↓", purpose: "select" }, { command: "↵", purpose: "add selected task" }, { command: "shift ↵", purpose: "create new task" }, { command: "esc", purpose: "close" }]);
   this.scope.register(["Shift"], "Enter", event => {
@@ -147,7 +148,7 @@ export class TaskPickerModal extends SuggestModal<TaskInfo> {
   if (!this.available()) return { ok: false, message: "Destination unavailable. The note remains available." };
   if (this.options.mode === "stage") {
    // StagingController re-reads the task, completion statuses and reserved fields immediately before its write.
-   const result = await this.options.controller.stage({ taskPath: task.path, title: task.title, beforePath: this.options.beforePath }, canWrite);
+   const result = await this.options.controller.stage({ taskPath: task.path, title: task.title, beforePath: this.options.beforePath, focused: this.options.focused }, canWrite);
    return { ok: result.kind === "staged" || result.kind === "already-staged", cancelled: result.kind === "cancelled", message: result.warning ?? result.message };
   }
   if (this.options.mode !== "add") return { ok: false };

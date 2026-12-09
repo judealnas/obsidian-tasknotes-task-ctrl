@@ -44,7 +44,8 @@ test("TaskNotes Note actions stages the selected file only after clicking", asyn
  try {
   let click: (() => Promise<void>) | undefined;
   const item = { setTitle: vi.fn(() => item), setIcon: vi.fn(() => item), setDisabled: vi.fn(() => item), onClick: (callback: () => Promise<void>) => { click = callback; return item; } };
-  const menu = { addItem: (callback: (value: typeof item) => void) => callback(item) };
+  let itemIndex = 0;
+  const menu = { addItem: (callback: (value: typeof item) => void) => { if (itemIndex++ % 2 === 0) callback(item); } };
   const handler = host.workspaceHandlers["file-menu"]![0]!;
   handler(menu, new TFile("Tasks/Chosen.md"), "tasknotes-context-menu");
   expect(item.setTitle).toHaveBeenCalledWith("Stage task");
@@ -156,9 +157,9 @@ test("registers view synchronously before loading settings and registering tab",
 	const plugin = new TaskNotesTimerPanePlugin({} as App, {} as PluginManifest); plugin.onload();
 	expect(host.order).toEqual(["view", "load", "settings"]);
 	(host.tabs[0] as TimerPaneSettingTab).display(); await flush();
-	expect(host.settings[1]!.dropdown.options).toEqual([{ value: "default", label: "Same as TaskNotes" }]);
+	expect(host.settings.find(setting => setting.name === "Completion status")!.dropdown.options).toEqual([{ value: "default", label: "Same as TaskNotes" }]);
 	expect(host.saved).toEqual([]);
-	host.settings[1]!.dropdown.change("default"); await flush();
+	host.settings.find(setting => setting.name === "Completion status")!.dropdown.change("default"); await flush();
 	expect(host.saved).toEqual([{ completionStatus: null, pauseRecordsVersion: 1, pauseRecords: [] }]);
 });
 
@@ -387,5 +388,36 @@ test("legacy rollover setting is retired on the next save without changing pause
  await saveSettingsOf(host.tabs[0])({ completionStatus: null });
  expect(host.saved[host.saved.length - 1]).toEqual({ completionStatus: null, pauseRecordsVersion: 1, pauseRecords: [PAUSED], cardOrder: ["a", "b"], extraKey: 1 });
  (host.tabs[0] as TimerPaneSettingTab).display(); await flush();
- expect(host.settings.map(s => s.name)).toEqual(["Staged field in TaskNotes", "Completion status", "Default countdown duration", "Countdown notification", "Play sound", "Test notification"]);
+ expect(host.settings.map(s => s.name)).toEqual(["TaskNotes setup", "Completion status", "Default countdown duration", "Countdown notification", "Play sound", "Test notification"]);
+});
+
+
+test.each([false, true])("TaskNotes Note actions changes focused=%s only after clicking", async focused => {
+ const plugin = new TaskNotesTimerPanePlugin({} as App, {} as PluginManifest); plugin.onload(); await flush();
+ const staging = capturedStaging.stores[capturedStaging.stores.length - 1]!;
+ const gateway = (staging as unknown as { deps: StagingStoreDeps }).deps.gateway;
+ const available = vi.spyOn(gateway, "stagingAvailability").mockReturnValue({ available: true, reason: "" });
+ const snapshot = staging.getSnapshot();
+ const read = vi.spyOn(staging, "getSnapshot").mockReturnValue({ ...snapshot, canFocus: true, items: [{ taskPath: "Tasks/Chosen.md", task: { path: "Tasks/Chosen.md", title: "Chosen", status: "open", staged: "2026-12-03", focused }, metadata: "Today", date: "2026-12-03", age: 0 } as unknown as typeof snapshot.items[number]] });
+ const focus = vi.spyOn(StagingController.prototype, "setFocused").mockResolvedValue({ kind: "updated" });
+ try {
+  const items: Array<{ title: string; disabled: boolean; click: () => Promise<void> }> = [];
+  const menu = { addItem: (callback: (item: unknown) => void) => {
+   const item = { title: "", disabled: false, click: async () => {}, setTitle(title: string) { this.title = title; return this; }, setIcon() { return this; }, setDisabled(value: boolean) { this.disabled = value; return this; }, onClick(callback: () => Promise<void>) { this.click = callback; return this; } };
+   callback(item); items.push(item);
+  } };
+  const handler = host.workspaceHandlers["file-menu"]![0]!;
+  handler(menu, new TFile("Tasks/Chosen.md"), "tasknotes-context-menu");
+  expect(items[0]!.title).toBe("Unstage task");
+  expect(items[1]!.title).toBe(focused ? "Unfocus task" : "Focus task");
+  expect(items[1]!.disabled).toBe(false);
+  expect(focus).not.toHaveBeenCalled();
+  await items[1]!.click();
+  expect(focus).toHaveBeenCalledExactlyOnceWith({ taskPath: "Tasks/Chosen.md", title: "Chosen" }, !focused);
+  read.mockReturnValue({ ...snapshot, canFocus: true, items: [] });
+  handler(menu, new TFile("Tasks/Chosen.md"), "tasknotes-context-menu");
+  expect(items[2]!.title).toBe("Stage task");
+  expect(items[3]!.title).toBe("Stage & focus task");
+  expect(items[3]!.disabled).toBe(false);
+ } finally { focus.mockRestore(); read.mockRestore(); available.mockRestore(); }
 });
