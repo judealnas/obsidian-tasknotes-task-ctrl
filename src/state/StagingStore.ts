@@ -58,6 +58,8 @@ export class StagingStore {
 		if (deps.gateway.getState().kind === "ready") this.requestRefresh();
 	}
 	getSnapshot(): StagingSnapshot { return this.snapshot; }
+	/** Includes future-dated tasks omitted from the visible staging list. */
+	getCachedTask(path: string): TaskInfo | undefined { return this.cachedTasks?.find(task => normalizeTimerPath(task.path) === normalizeTimerPath(path)); }
 	get revision(): number { return this.generation; }
  get currentDay(): string { return this.day ?? calendarDate((this.deps.now ?? Date.now)()); }
  checkDay(nowMs = (this.deps.now ?? Date.now)()): boolean {

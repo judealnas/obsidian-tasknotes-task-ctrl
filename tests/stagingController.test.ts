@@ -209,3 +209,22 @@ test("focus shares the write queue and requires a confirmed saved value", async 
  expect((await s.controller.setFocused(s.target, false)).kind).toBe("failed");
  expect(s.controller.isBusy()).toBe(false); s.staging.dispose();
 });
+
+
+test("stage and focus saves both fields together, and unstage clears both", async () => {
+ const s = commandFixture();
+ s.gateway.setUserFields([{ id: "s", key: "staged", displayName: "Staged", type: "date" }, { id: "f", key: "focused", displayName: "Focused", type: "boolean" }]);
+ expect((await s.controller.stage({ ...s.target, focused: true })).kind).toBe("staged");
+ expect(s.gateway.updateCalls).toHaveLength(1);
+ expect(s.gateway.updateCalls[0]!.patch).toEqual({ staged: "2026-11-14", focused: true });
+ expect((await s.controller.unstage(s.target)).kind).toBe("unstaged");
+ expect(s.task()).toMatchObject({ staged: null, focused: null });
+ s.staging.dispose();
+});
+
+test("stage and focus does not stage when the focused field is missing", async () => {
+ const s = commandFixture();
+ expect((await s.controller.stage({ ...s.target, focused: true })).kind).toBe("blocked");
+ expect(s.gateway.updateCalls).toHaveLength(0);
+ s.staging.dispose();
+});

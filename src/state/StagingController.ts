@@ -72,7 +72,7 @@ export class StagingController {
 		if (result.message) this.deps.notify?.(result.message);
 		return result;
 	}
-	async stage(target: { taskPath: string; title: string; beforePath?: string | null }, canWrite: () => boolean = () => true): Promise<StageOutcome> {
+	async stage(target: { taskPath: string; title: string; beforePath?: string | null; focused?: boolean }, canWrite: () => boolean = () => true): Promise<StageOutcome> {
 		if (this.pending || this.deps.timerBusy()) return { kind: "busy", message: "Another task action is in progress. Try again." };
 		this.busy(true);
 		const { gateway, staging } = this.deps;
@@ -92,6 +92,8 @@ export class StagingController {
 				if (isStageReserved(task)) return { kind: "already-staged" };
 				const latestFields = await gateway.userFields();
 				const latestField = fieldStatus(latestFields);
+				const focusField = focusFieldStatus(latestFields);
+				if (target.focused && (focusField.kind !== "ok" || focusField.hasDefault)) return { kind: "blocked", message: "Configure TaskNotes in Task Control settings before staging and focusing." };
 				if (!canWrite()) return { kind: "cancelled" };
 				if (revision !== staging.revision || !gateway.stagingAvailability().available || latestField.kind !== "ok" || latestField.hasDefault) return { kind: "blocked", message: "TaskNotes changed while checking this task. Retry." };
 				const latestTask = await gateway.getTask(target.taskPath);
@@ -106,7 +108,7 @@ export class StagingController {
 				staging.invalidate();
 				// Invalidation notifies subscribers synchronously; they may close the owning picker.
 				if (!canWrite()) return { kind: "cancelled" };
-				await gateway.updateTask(task.path, { [STAGED_FIELD_KEY]: date, ...focusCleanup(latestFields) }, { source: MUTATION_SOURCE, reason: "user stage", correlationId: this.deps.newCorrelationId() });
+				await gateway.updateTask(task.path, { [STAGED_FIELD_KEY]: date, ...(target.focused ? { focused: true } : focusCleanup(latestFields)) }, { source: MUTATION_SOURCE, reason: "user stage", correlationId: this.deps.newCorrelationId() });
 				staging.invalidate();
 				const outcome: StageOutcome = { kind: "staged" };
 				try { await this.deps.commitOrder?.(task.path, "stage", target.beforePath); }

@@ -70,11 +70,13 @@ Drag a card’s grip, or use Up/Down keys on it, to reorder cards with the same 
 
 ### Focusing staged tasks
 
-Click **Configure TaskNotes** in **Settings → TaskNotes Task Control** to register `focused` as a TaskNotes **Boolean** field with no default. Use the eye button to focus or unfocus a staged task. **All** shows the full staged list, and **Focused** shows its focused tasks. Focus is stored in TaskNotes and survives reopening the pane. The selected filter is remembered.
+Click **Configure TaskNotes** in **Settings → TaskNotes Task Control** to register `focused` as a TaskNotes **Boolean** field with no default. Use the eye button, or right-click a TaskNotes task and choose **Note actions > Focus task / Unfocus task**, to focus or unfocus a staged task. **All** shows the full staged list, and **Focused** shows its focused tasks. Focus is stored in TaskNotes and survives reopening the pane. The selected filter is remembered.
 
 Focusing expands a card. Unfocusing makes it compact. Use **Show details** or **Hide details** to change the card’s display without changing its focus or filter membership. These controls work before focused field setup. Your display choice survives switching filters while the pane is open. A focus change or reopening the pane restores the display based on the task’s focus.
 
 Tasks with a status that TaskNotes marks completed, and archived tasks, are hidden from Staged. Task Control keeps the staging and focus properties as they are when you complete a task elsewhere. If you reopen it to an incomplete status and it is still staged with `focused: true`, it appears focused again.
+
+Right-click a TaskNotes task and open **Note actions**: unstaged tasks offer **Stage task** and **Stage & focus task**; staged tasks offer **Unstage task** and **Focus task** or **Unfocus task**. Unstaging clears focus.
 
 ### Adding and creating tasks
 

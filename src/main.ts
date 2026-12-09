@@ -1,6 +1,7 @@
 import { showCountdownNotification } from "./ui/countdownNotification";
 import { configureStagedField, configureFocusedField } from "./tasknotes/configureStagedField";
-import { loadFocusedFilter } from "./model/focusing";
+import { isStageReserved } from "./model/staging";
+import { isFocused, loadFocusedFilter } from "./model/focusing";
 import { Notice, Plugin, TFile } from "obsidian";
 import { PauseStore } from "./state/PauseStore";
 import { CardOrderStore } from "./state/CardOrderStore";
@@ -149,15 +150,36 @@ export default class TaskNotesTimerPanePlugin extends Plugin {
 		// TaskNotes exposes its Note actions submenu through Obsidian's file-menu event.
 		this.registerEvent(this.app.workspace.on("file-menu", (menu, file, source) => {
 			if (source !== "tasknotes-context-menu" || !(file instanceof TFile)) return;
+
+			const snapshot = staging.getSnapshot();
+			const task = staging.getCachedTask(file.path) ?? snapshot.items.find(item => item.taskPath === file.path)?.task;
+			const stagedTask = task && isStageReserved(task) ? task : undefined;
+			const focused = !!stagedTask && isFocused(stagedTask);
+			const disabled = !bridge.stagingAvailability().available || stagingController.isBusy() || controller.isBusy();
+			const target = { taskPath: file.path, title: file.basename };
 			menu.addItem(item => item
-				.setTitle("Stage task")
-				.setIcon("list-plus")
-				.setDisabled(!bridge.stagingAvailability().available || stagingController.isBusy() || controller.isBusy())
+				.setTitle(stagedTask ? "Unstage task" : "Stage task")
+				.setIcon(stagedTask ? "list-minus" : "list-plus")
+				.setDisabled(disabled)
 				.onClick(async () => {
-					const result = await stagingController.stage({ taskPath: file.path, title: file.basename });
+					const result = stagedTask ? await stagingController.unstage(target) : await stagingController.stage(target);
 					if (result.warning) notify(result.warning);
 					else if (result.message) notify(result.message);
 					else if (result.kind === "already-staged") notify("This task is already staged.");
+				}));
+			menu.addItem(item => item
+				.setTitle(!stagedTask ? "Stage & focus task" : focused ? "Unfocus task" : "Focus task")
+				.setIcon(focused ? "eye-off" : "eye")
+				.setDisabled(disabled || !snapshot.canFocus)
+				.onClick(async () => {
+					if (stagedTask) await stagingController.setFocused(target, !focused);
+					else {
+						// Both fields are written together after the controller validates setup and task status.
+						const result = await stagingController.stage({ ...target, focused: true });
+						if (result.warning) notify(result.warning);
+						else if (result.message) notify(result.message);
+						else if (result.kind === "already-staged") notify("This task is already staged. Reopen the menu to focus it.");
+					}
 				}));
 		}));
   const completion = new CompletionController({ gateway: bridge, queue, timer: controller, notify, log, newCorrelationId,
