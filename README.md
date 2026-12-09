@@ -2,7 +2,7 @@
 
 Stage tasks and control TaskNotes’ regular timers from a dockable Obsidian pane. Keep tasks beside your notes, track elapsed time or run a countdown, and start, pause, resume, stop, or complete tasks from their cards.
 
-This branch provides **0.7.0-beta.3**, with staging and focus actions in the TaskNotes menu and automatic focus when you add tasks from the Focused picker. Installation instructions below use the published stable version, **0.6.0**. To test this beta in BRAT, select `0.7.0-beta.3`.
+**0.7.0** adds focused staging, task menu shortcuts, and flexible countdown input.
 
 ![Staged task cards with nested subtasks, an expanded parent list, and countdown controls](docs/assets/panel.png)
 
@@ -23,16 +23,16 @@ If TaskNotes is missing, disabled, or too old, the pane explains the issue and c
 1. Install and enable TaskNotes and BRAT from **Settings → Community plugins → Browse**.
 2. Run **BRAT: Add a beta plugin for testing** from the command palette.
 3. Enter `judealnas/obsidian-tasknotes-task-ctrl`.
-4. Select release **0.6.0**. Use BRAT’s frozen-version option to stay on a specific release; Latest tracking can include prereleases.
+4. Select release **0.7.0**. Use BRAT’s frozen-version option to stay on a specific release. Latest tracking can include prereleases.
 5. Enable **TaskNotes Task Control** in Community plugins.
 
 The BRAT command also installs stable releases. See the [BRAT guide](https://github.com/TfTHacker/obsidian42-brat/blob/main/BRAT-DEVELOPER-GUIDE.md) for tracking options.
 
 ### Manual installation
 
-Download `main.js`, `manifest.json`, and `styles.css` from [release 0.6.0](https://github.com/judealnas/obsidian-tasknotes-task-ctrl/releases/tag/0.6.0). Put them in `<vault>/.obsidian/plugins/tasknotes-task-ctrl/`, then enable the plugin in Community plugins.
+Download `main.js`, `manifest.json`, and `styles.css` from [release 0.7.0](https://github.com/judealnas/obsidian-tasknotes-task-ctrl/releases/tag/0.7.0). Put them in `<vault>/.obsidian/plugins/tasknotes-task-ctrl/`, then enable the plugin in Community plugins.
 
-To build this release from source, check out tag `0.6.0`, run `npm ci` and `npm run build`, and copy the same three files from the repository root.
+To build this release from source, run `git switch --detach refs/tags/0.7.0`, `npm ci`, and `npm run build`. Then copy the same three files from the repository root.
 
 ## Using the pane
 
@@ -97,7 +97,7 @@ Choose a mode on an idle card before pressing **Start**:
 | **Stopwatch** | Shows elapsed session time in `H:MM:SS`. |
 | **Countdown** | Shows remaining time and stops the tracked entry when the duration expires. |
 
-In this branch, enter a positive countdown duration as minutes, `mm:ss`, or `hh:mm:ss`: `70`, `70:00`, and `1:10:00` all mean 1 hour 10 minutes. Seconds must be below 60; minutes must also be below 60 when an hours component is present. This works both on task cards and in the default-duration setting. Published 0.6.0 accepts `mm:ss` and `hh:mm:ss` with minutes below 60. The initial default is **45 minutes**, configurable in settings. Mode and duration cannot be changed while running or paused.
+Enter a positive countdown duration as minutes, `mm:ss`, or `hh:mm:ss`. The inputs `70`, `70:00`, and `1:10:00` all mean 1 hour 10 minutes. Seconds must be below 60, and minutes must also be below 60 when an hours component is present. This works both on task cards and in the default-duration setting. The initial default is **45 minutes**, configurable in settings. Mode and duration cannot be changed while running or paused.
 
 **Pause** freezes the session; **Resume** continues from the remaining time. **Stop** returns a countdown to an editable duration containing the remaining time. After successful expiration, the original duration is available to run again. Unstarted duration edits are temporary; running and paused countdown records are saved.
 
@@ -146,7 +146,7 @@ Before switching, disable **TaskNotes Task Control** in Obsidian's Community plu
 
 ```powershell
 npm run vault:local                       # Build this checkout, including uncommitted changes
-npm run vault:release -- 0.6.0              # Download this exact GitHub release
+npm run vault:release -- 0.7.0              # Download this exact GitHub release
 npm run vault:status                      # Identify the installed files
 npm run vault:undo                        # Restore files from the previous switch
 ```
