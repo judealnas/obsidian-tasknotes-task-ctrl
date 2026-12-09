@@ -61,6 +61,7 @@ export interface TimerPaneServices {
 }
 
 const PANE_STATES: readonly PaneState[] = ["running", "idle", "loading", "missing", "incompatible"];
+const FOCUS_SETUP_REQUIRED = "Configure TaskNotes in Task Control settings to stage and focus tasks";
 export type PaneTab = "staged" | "timers";
 let nextPaneId = 0;
 
@@ -447,10 +448,14 @@ export class TimerPaneView extends ItemView {
 	private openStagePicker(beforePath?: string | null): void {
 		const { gateway, staging, stagingController, taskCreation } = this.services;
 		if (this.picker || !stagingController || !staging?.getSnapshot().canStage || stagingController.isBusy() || this.services.controller.isBusy()) return;
+		const focused = this.focusedOnly;
+		if (focused && !staging.getSnapshot().canFocus) return;
 		const creation = taskCreation ? {
 			coordinator: taskCreation,
 			destinationAvailability: () => {
-				if (!staging.getSnapshot().canStage) return { available: false, reason: "Staging is unavailable" };
+				const snapshot = staging.getSnapshot();
+				if (!snapshot.canStage) return { available: false, reason: "Staging is unavailable" };
+				if (focused && !snapshot.canFocus) return { available: false, reason: FOCUS_SETUP_REQUIRED };
 				if (stagingController.isBusy() || this.services.controller.isBusy()) return { available: false, reason: "Another task action is in progress" };
 				return gateway.stagingAvailability();
 			},
@@ -459,7 +464,7 @@ export class TimerPaneView extends ItemView {
 				return () => { for (const off of offs) off(); };
 			},
 		} : undefined;
-		const modal = new TaskPickerModal(this.app, { mode: "stage", gateway, controller: stagingController, beforePath, creation, onClose: () => { if (this.picker === modal) this.picker = null; } });
+		const modal = new TaskPickerModal(this.app, { mode: "stage", gateway, controller: stagingController, beforePath, focused, creation, onClose: () => { if (this.picker === modal) this.picker = null; } });
 		this.picker = modal; modal.open();
 	}
 
@@ -483,8 +488,14 @@ export class TimerPaneView extends ItemView {
 		els.filterFocused.setAttribute("aria-pressed", String(this.focusedOnly));
 		const connected = state === "running" || state === "idle";
 		els.root.toggleClass("tntp-pane--tasknotes-v5", connected && this.services.gateway.getTaskNotesMajorVersion?.() === 5);
-		els.start.setAttribute("aria-label", this.tab === "staged" ? "Stage tasks" : "Add task");
-		const gate = this.tab === "staged" ? { available: !!this.services.staging?.getSnapshot().canStage, reason: "Stage tasks" } : this.services.idleCards?.availability() ?? { available: false, reason: "Loading saved tasks" };
+		const stageLabel = this.focusedOnly ? "Stage and focus tasks" : "Stage tasks";
+		els.start.setAttribute("aria-label", this.tab === "staged" ? stageLabel : "Add task");
+		const stagedSnapshot = this.services.staging?.getSnapshot();
+		const needsFocusSetup = this.focusedOnly && !stagedSnapshot?.canFocus;
+		const gate = this.tab === "staged" ? {
+			available: !!stagedSnapshot?.canStage && !needsFocusSetup,
+			reason: stagedSnapshot?.canStage && needsFocusSetup ? FOCUS_SETUP_REQUIRED : stageLabel,
+		} : this.services.idleCards?.availability() ?? { available: false, reason: "Loading saved tasks" };
 		els.start.disabled = !connected || !gate.available || this.isBusy();
 		setTooltip(els.start, gate.reason);
 		const header = this.services.store.getHeaderState();
@@ -547,7 +558,9 @@ export class TimerPaneView extends ItemView {
 				if (staging.warning) { heading = "Couldn't refresh staging"; body = staging.warning; }
 				if (!heading && staging.loaded && visibleModels.length === 0) {
 					heading = this.focusedOnly ? "No focused tasks" : "No staged tasks";
-					body = this.focusedOnly ? "Choose All and use the eye button to focus a staged task." : "Choose + to stage tasks for upcoming work.";
+					if (!this.focusedOnly) body = "Choose + to stage tasks for upcoming work.";
+					else if (staging.canFocus) body = "Choose + to stage and focus a task, or focus an existing staged task from All.";
+					else body = FOCUS_SETUP_REQUIRED + ".";
 				}
 				setTextIfChanged(staged.heading, heading); setTextIfChanged(staged.body, body);
 				staged.panel.toggleClass("tntp-panel--has-staged", visibleModels.length > 0);

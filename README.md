@@ -80,6 +80,8 @@ Right-click a TaskNotes task and open **Note actions**: unstaged tasks offer **S
 
 ### Adding and creating tasks
 
+With **Staged → Focused** selected, **+** stages and focuses tasks you select or create. With **Staged → All** selected, **+** stages them.
+
 With **Timers** selected, **+** adds an idle card without starting tracking. Completed tasks remain selectable at the end of the picker. Adding a running or paused task leaves it unchanged.
 
 In either picker, **Enter** selects a result. **Shift+Enter** creates a task from the search query using TaskNotes’ natural-language parser, then stages it or adds an idle timer card. Include a title; a query containing only properties cannot create a task. Creation waits for parsing and happens inside the picker.

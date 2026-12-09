@@ -101,8 +101,28 @@ test("the tab row plus opens the staging picker", async () => {
 	await s.view.onOpen(); await s.staging.refreshNow(); await flush();
 	event(s.root.querySelectorAll(".tntp-tabs__tab")[0]!, "click");
 	event(s.root.querySelector(".tntp-start")!, "click");
-	expect(pickerHost.instances[pickerHost.instances.length - 1]!.options).toMatchObject({ mode: "stage", beforePath: null });
+	expect(pickerHost.instances[pickerHost.instances.length - 1]!.options).toMatchObject({ mode: "stage", beforePath: null, focused: false });
 	s.busy(true); expect(s.root.querySelector(".tntp-start")!.disabled).toBe(true);
+	await s.view.onClose(); s.view.unload();
+});
+
+test("the Focused plus requires focus setup and opens a stage-and-focus picker", async () => {
+	const s = setup([], undefined, true);
+	const stagedField = { id: "s", key: "staged", displayName: "Staged", type: "date" };
+	s.gateway.setUserFields([stagedField]);
+	await s.view.onOpen(); await s.staging.refreshNow(); await flush();
+	event(s.root.querySelectorAll(".tntp-tabs__tab")[0]!, "click");
+	event(s.root.querySelector(".tntp-focus-filter")!.querySelectorAll("button")[1]!, "click");
+	const plus = s.root.querySelector(".tntp-start")!;
+	expect(plus.disabled).toBe(true);
+	event(plus, "click");
+	expect(pickerHost.instances).toHaveLength(0);
+
+	s.gateway.setUserFields([stagedField, { id: "f", key: "focused", displayName: "Focused", type: "boolean" }]);
+	await s.staging.refreshNow(); await flush();
+	expect(plus.disabled).toBe(false);
+	event(plus, "click");
+	expect(pickerHost.instances[0]!.options).toMatchObject({ mode: "stage", focused: true });
 	await s.view.onClose(); s.view.unload();
 });
 
